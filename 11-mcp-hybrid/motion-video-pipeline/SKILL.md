@@ -2,7 +2,7 @@
 name: motion-video-pipeline
 description: "Trigger: motion video, video pipeline, motion pipeline, animar video, video animado, motion graphics video, remotion, motion canvas, manim. Orchestrate a motion-to-video pipeline across the 22-repo Open-Source Motion Studio stack (Tier A timelines, Tier B UI choreography, Tier C 3D WebGL, Tier D FFmpeg/capture/audio sync) to design sequences, render frames, and export verified video. Use when the deliverable is an exported video file, intro/outro, or rendered storyboard. Do NOT use for live browser UI animations without video export (use motion-framer or motion-gsap)."
 license: MIT
-compatibility: "Compatible with Gentle-AI 4.4.0+, Remotion, Motion Canvas, Manim, Three.js/R3F, Playwright, FFmpeg. Requires Node 20+ and pnpm 9+."
+compatibility: "Compatible with Gentle-AI 5.3.0+, Remotion, Motion Canvas, Manim, Three.js/R3F, Playwright, FFmpeg. Requires Node 20+ and pnpm 9+."
 allowed-tools: Read Write Bash(ffmpeg:*,node:*,pnpm:*)
 metadata:
   trigger: ["motion video", "video pipeline", "motion pipeline", "animar video", "video animado", "motion graphics", "intro", "outro", "remotion", "motion canvas", "manim", "motion studio"]

@@ -1,6 +1,6 @@
 ---
 name: odd-workflow
-description: "Trigger: odd workflow, organic driven development, flujo odd, trabajo sustancial, odd task. Use when executing development under Gentle-AI 5.0.0 Organic Driven Development (ODD) in harnesses without native gentle-ai: authorize, explore, keep authorized work moving, classify by 3 criteria, track in odd/tasks/<feature>.md, synthesize a 5-line One-Shot Pre-Flight Blueprint, enforce parent-adjudicated Allowed Edit Surfaces and 3-tier verification in mktemp -d, commit in ~400-line reviewable slices (high-risk isolated), run Pre-Release Live CVE Gate, and close with observed evidence and Risk line. Do NOT use when gentle-ai is already active in the system prompt."
+description: "Trigger: odd workflow, organic driven development, flujo odd, trabajo sustancial, odd task. Use when executing development under Gentle-AI 5.3.0 Organic Driven Development (ODD) in harnesses without native gentle-ai: authorize, explore, keep authorized work moving, classify by 3 criteria, track in odd/tasks/<feature>.md, synthesize a 5-line One-Shot Pre-Flight Blueprint, enforce parent-adjudicated Allowed Edit Surfaces and 3-tier verification in mktemp -d, commit in ~400-line reviewable slices (high-risk isolated), run Pre-Release Live CVE Gate, and close with observed evidence and Risk line. Do NOT use when gentle-ai is already active in the system prompt."
 trigger: ["odd workflow", "organic driven development", "flujo odd", "implementar feature multi archivo", "iniciar feature", "trabajo sustancial", "odd task"]
 license: MIT
 allowed-tools: Read Write Bash(git:*,gh:*)
@@ -9,9 +9,9 @@ metadata:
   version: "1.6.0"
 ---
 
-# 🌿 odd-workflow — Organic Driven Development (Gentle-AI 5.0.0)
+# 🌿 odd-workflow — Organic Driven Development (Gentle-AI 5.3.0)
 
-The universal, disciplined protocol for software delivery across AI agents. Combines **Gentle-AI 5.0.0 ODD** (Review Integration `v2` / Capabilities `v1.5`, Go module `/v5`) with **One-Shot Pre-Flight Blueprinting**, **3-Tier Delegated Verification (`_shared/verify-method.md`)**, **Auto-EGM Plan Gate**, and **Pre-Release Live CVE Gate**.
+The universal, disciplined protocol for software delivery across AI agents. Combines **Gentle-AI 5.3.0 ODD** (Review Integration `v2` / Capabilities `v1.5`, Go module `/v5`) with **One-Shot Pre-Flight Blueprinting**, **3-Tier Delegated Verification (`_shared/verify-method.md`)**, **Auto-EGM Plan Gate**, and **Pre-Release Live CVE Gate**.
 
 ---
 
@@ -26,7 +26,7 @@ The universal, disciplined protocol for software delivery across AI agents. Comb
 
 ---
 
-## 🧭 The 7-Step ODD Protocol (Gentle-AI 5.0.0)
+## 🧭 The 7-Step ODD Protocol (Gentle-AI 5.3.0)
 
 1. **Authorize**: Establish explicit mutation permission. Investigations, reviews, audits, and planning remain strictly read-only.
 2. **Explore (CodeGraph First)**: For structural questions, consult **CodeGraph** (`codegraph_explore` or read-only `codegraph status|query|impact`) before broad Read/Glob/Grep sweeps; keep inline evidence to `<= 1` batch (`<= 3` calls / `~10k` tokens).
@@ -41,7 +41,7 @@ The universal, disciplined protocol for software delivery across AI agents. Comb
 
 ---
 
-## ⚠️ The 6 High-Risk Items, Delegation & 3-Tier Verification (Gentle-AI 5.0.0)
+## ⚠️ The 6 High-Risk Items, Delegation & 3-Tier Verification (Gentle-AI 5.3.0)
 
 High-Risk items: **(1)** Irreversible data/schema/storage mutation, **(2)** Security (auth, secrets, guards, sandbox), **(3)** Contracts others consume (public API, CLI flags, config formats, mirrored prompts, unrequested breaks in shared helpers), **(4)** Concurrency (locks, races, async ordering), **(5)** Delivery/environment (installers, CI, deploy, dependencies), **(6)** Untested surface.
 

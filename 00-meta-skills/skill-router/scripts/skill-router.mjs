@@ -297,17 +297,18 @@ export function buildPhasePlan(scoredEntries, validSkillNames) {
 
 if (isCliEntry) {
 const args = process.argv.slice(2);
-let query = null, diffLines = null, jsonOut = false, turnCache = null, phasePlanFlag = false, requestedPhase = null;
+let query = null, diffLines = null, jsonOut = false, turnCache = null, noTurnCache = process.env.SKILLS_ROUTER_NO_CACHE === "1", phasePlanFlag = false, requestedPhase = null;
 for (let i = 0; i < args.length; i++) {
   if (args[i] === "--") continue;
   if (args[i] === "--query") query = args[++i];
   else if (args[i] === "--diff") diffLines = parseInt(args[++i], 10);
   else if (args[i] === "--json") jsonOut = true;
   else if (args[i] === "--turn-cache") turnCache = args[++i];
+  else if (args[i] === "--no-turn-cache") noTurnCache = true;
   else if (args[i] === "--phase-plan") phasePlanFlag = true;
   else if (args[i] === "--phase") requestedPhase = normalizePhaseArg(args[++i]);
   else if (args[i] === "--help" || args[i] === "-h") {
-    console.log("Usage: skill-router.mjs --query \"<text>\" [--diff <n>] [--json] [--phase-plan] [--phase <1|2a|2b|3a|3b>] [--turn-cache <path>]");
+    console.log("Usage: skill-router.mjs --query \"<text>\" [--diff <n>] [--json] [--phase-plan] [--phase <1|2a|2b|3a|3b>] [--turn-cache <path>] [--no-turn-cache]");
     process.exit(0);
   }
 }
@@ -603,25 +604,27 @@ if (!validation.ok) {
 }
 
 // Write workspace-scoped turn cache so skills-loader --check can read it
-const turnCacheFile = getTurnCachePath(process.cwd(), turnCache);
-try {
-  writeFileSync(
-    turnCacheFile,
-    JSON.stringify(
-      {
-        query,
-        diffLines,
-        tier1: output.tier1toLoad,
-        primary: output.primary,
-        ts: Date.now(),
-      },
-      null,
-      2
-    ),
-    "utf8"
-  );
-} catch {
-  // Gracefully ignore write failures in read-only / restricted environments
+if (!noTurnCache) {
+  const turnCacheFile = getTurnCachePath(process.cwd(), turnCache);
+  try {
+    writeFileSync(
+      turnCacheFile,
+      JSON.stringify(
+        {
+          query,
+          diffLines,
+          tier1: output.tier1toLoad,
+          primary: output.primary,
+          ts: Date.now(),
+        },
+        null,
+        2
+      ),
+      "utf8"
+    );
+  } catch {
+    // Gracefully ignore write failures in read-only / restricted environments
+  }
 }
 
 if (jsonOut) console.log(JSON.stringify(output, null, 2));

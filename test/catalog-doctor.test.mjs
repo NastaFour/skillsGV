@@ -61,10 +61,27 @@ function runDoctorJson(args = [], cwd = REPO_ROOT) {
   return res;
 }
 
+const HASH_SKIP_DIRS = new Set([
+  ".git",
+  "node_modules",
+  "__pycache__",
+  ".atl",
+  ".skills-install",
+  ".skills-installed",
+  "mio",
+  "zona-del-sonido",
+  "Anti rats",
+]);
+
+function shouldSkipHashEntry(name) {
+  return HASH_SKIP_DIRS.has(name) || name.startsWith(".git.corrupt-");
+}
+
 function hashDirectory(dir) {
   const hashes = new Map();
   function walk(curr) {
     for (const entry of readdirSync(curr, { withFileTypes: true })) {
+      if (shouldSkipHashEntry(entry.name)) continue;
       const full = join(curr, entry.name);
       if (entry.isDirectory()) {
         walk(full);
