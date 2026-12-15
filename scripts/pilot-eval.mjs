@@ -822,7 +822,7 @@ writeFileSync(
   JSON.stringify(
     {
       timestamp: new Date().toISOString(),
-      runner: 'Gemini 3.8 Flash (Antigravity live subagents)',
+      runner: 'offline-static-fixture (deterministic rubric smoke-test, NOT live LLM; use scripts/eval-skill-lift.mjs --mode live for real A/B)',
       tasksCount: results.length,
       summary,
       results

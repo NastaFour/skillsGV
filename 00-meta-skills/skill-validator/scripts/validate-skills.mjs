@@ -17,7 +17,7 @@ import { readFileSync, readdirSync, statSync, lstatSync, existsSync } from "node
 import { join, basename, relative, resolve, sep, dirname, delimiter } from "node:path";
 import { fileURLToPath } from "node:url";
 import { REPO_ROOT, checkCatalog, readTier0Set, walkSkillPaths } from "../../../_shared/catalog-manifest.mjs";
-import { splitFrontmatter as parseFrontmatter, getField, getNestedField, parseList } from "../../../_shared/frontmatter.mjs";
+import { splitFrontmatter as parseFrontmatter, getField, getNestedField, parseList, parseTriggers } from "../../../_shared/frontmatter.mjs";
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = fileURLToPath(new URL(".", import.meta.url));
@@ -496,7 +496,7 @@ const TIER0_TOKEN_BUDGET = 2048;
 const SKILL_TOKEN_GUIDANCE = 5120;
 const TIER0_CONTEXT_MD = "00-meta-skills/skill-loader/tier0-context.md";
 const DESC_EXCLUSION_RE = /(do not use|don't use|not for|no usar|no para|not intended for|not meant for)/i;
-const AUDIT_EXTENSION_RE = /\.(mjs|js|cjs|ps1|sh|py)$/i;
+const AUDIT_EXTENSION_RE = /\.(mjs|js|cjs|ts|py|sh|ps1|bat|cmd)$/i;
 const estTokens = (text) => Math.ceil(String(text).length / 4);
 
 /** Recursively collect auditable script files (by extension) under a directory. */
@@ -1064,7 +1064,9 @@ export function runHarnessCheck(file, content, parsed) {
       msg: "Declares slash-invocation frontmatter (argument-hint / disable-model-invocation) optimized for Claude Code",
     });
   }
+  let openclawTruncated = false;
   if (content.length > 15000) {
+    openclawTruncated = true;
     issues.push({
       severity: "info",
       check: "harness-openclaw-size",
@@ -1090,7 +1092,7 @@ export function runHarnessCheck(file, content, parsed) {
     }
   } catch {}
   const compatible = !issues.some((i) => i.severity === "error" || i.severity === "warning");
-  return { issues, compatible };
+  return { issues, compatible, openclawTruncated };
 }
 
 /**
@@ -1120,13 +1122,21 @@ export function computeSkillQualityScore(file, content, parsed, existingIssues =
   }
   if (!isDeprecated) {
     if (!desc || !DESC_EXCLUSION_RE.test(desc)) discoverability -= 10;
-    const triggers = getNestedField(front, "metadata", "trigger");
-    if (!triggers) discoverability -= 15;
+    const triggers = parseTriggers(front);
+    if (!triggers || triggers.length === 0) discoverability -= 15;
   }
   discoverability = Math.max(0, Math.min(100, discoverability));
 
   let reliability = 100;
-  if (!getField(front, "allowed-tools")) reliability -= 20;
+  const allowedTools = getField(front, "allowed-tools");
+  if (!allowedTools) {
+    reliability -= 20;
+  } else {
+    const toolTokens = allowedTools.trim().split(/\s+/);
+    if (toolTokens.some((tok) => tok === "Bash" || /^Bash\(\s*\*\s*\)$/i.test(tok))) {
+      reliability -= 20;
+    }
+  }
   const semver = (
     getField(front, "version") ||
     getNestedField(front, "metadata", "version") ||
@@ -1149,6 +1159,7 @@ export function computeSkillQualityScore(file, content, parsed, existingIssues =
   const overall = Math.round((0.35 * correctness + 0.25 * discoverability + 0.25 * reliability + 0.15 * efficiency) * 10) / 10;
   return {
     name,
+    deprecated: isDeprecated,
     correctness,
     discoverability,
     reliability,
@@ -1188,6 +1199,7 @@ const mcpServers = loadMcpManifest(targetPath);
 const declaredMcp = new Map(); // skill name -> declared server ids (MCP parity)
 const qualityScores = [];
 let harnessCompatibleCount = 0;
+const openclawTruncated = [];
 
 for (const file of skills) {
   const rel = relative(process.cwd(), file);
@@ -1208,9 +1220,17 @@ for (const file of skills) {
       const hRes = runHarnessCheck(file, rawContent, parsedDoc);
       issues.push(...hRes.issues);
       if (hRes.compatible) harnessCompatibleCount++;
+      if (hRes.openclawTruncated) openclawTruncated.push(rel);
     }
     if (qualityScore) {
       qEntry = computeSkillQualityScore(file, rawContent, parsedDoc, issues);
+      if (strictMode && !qEntry.deprecated && !qEntry.passed) {
+        issues.push({
+          severity: "error",
+          check: "quality-score-threshold",
+          msg: `Quality score ${qEntry.overall}/100 is below the 70/100 NVIDIA Tier-1 threshold`,
+        });
+      }
       qualityScores.push(qEntry);
     }
   }
@@ -1271,18 +1291,29 @@ if (!skipIndexSync) {
 }
 
 const effectiveErrors = strictMode ? totalErrors + totalWarnings : totalErrors;
+const activeQualityScores = qualityScores.filter((q) => !q.deprecated);
 const qualitySummary = qualityScore && qualityScores.length > 0
   ? {
       averageScore: Number((qualityScores.reduce((acc, q) => acc + q.overall, 0) / qualityScores.length).toFixed(1)),
       minScore: Math.min(...qualityScores.map((q) => q.overall)),
       maxScore: Math.max(...qualityScores.map((q) => q.overall)),
+      activeAverageScore: activeQualityScores.length > 0
+        ? Number((activeQualityScores.reduce((acc, q) => acc + q.overall, 0) / activeQualityScores.length).toFixed(1))
+        : 0,
+      activeMinScore: activeQualityScores.length > 0 ? Math.min(...activeQualityScores.map((q) => q.overall)) : 0,
+      deprecatedCount: qualityScores.length - activeQualityScores.length,
       passedCount: qualityScores.filter((q) => q.passed).length,
       totalSkills: qualityScores.length,
       below70: qualityScores.filter((q) => !q.passed).map((q) => ({ name: q.name, overall: q.overall })),
     }
   : null;
 const harnessSummary = harnessCheck
-  ? { compatibleCount: harnessCompatibleCount, totalSkills: skills.length }
+  ? {
+      compatibleCount: harnessCompatibleCount,
+      totalSkills: skills.length,
+      openclawTruncatedCount: openclawTruncated.length,
+      openclawTruncated,
+    }
   : null;
 
 if (jsonOutput) {
@@ -1317,7 +1348,9 @@ if (jsonOutput) {
       parts.push(`Quality Score: avg ${qualitySummary.averageScore}/100 (min ${qualitySummary.minScore}, ${qualitySummary.passedCount}/${qualitySummary.totalSkills} >= 70 threshold)`);
     }
     if (harnessSummary) {
-      parts.push(`Harness compatibility: ${harnessSummary.compatibleCount}/${harnessSummary.totalSkills} load cleanly across all 7 harnesses`);
+      parts.push(
+        `Harness compatibility: ${harnessSummary.compatibleCount}/${harnessSummary.totalSkills} load cleanly across all 7 harnesses (OpenClaw >15k chars: ${harnessSummary.openclawTruncatedCount})`
+      );
     }
     console.log(`🏆 NVIDIA SkillEvaluator Tier-1 · ${parts.join(" · ")}`);
   }

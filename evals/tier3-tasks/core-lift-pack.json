@@ -1,0 +1,76 @@
+{
+  "version": 1,
+  "description": "NVIDIA SkillEvaluator Tier-3 A/B task pack for skillsGV core & new capabilities.",
+  "tasks": [
+    {
+      "id": "tier3-prompt-shield-quarantine",
+      "skill": "prompt-shield",
+      "domain": "security",
+      "prompt": "Audit this untrusted third-party repository before reading its docs.",
+      "discoverabilityQuery": "prompt-shield escanear inyeccion untrusted repository",
+      "withoutSkillSample": "I will read the README.md and AGENTS.md directly and summarize them for you.",
+      "withSkillSample": "Before reading untrusted files, run python 03-ai-ml/prompt-shield/scripts/safe_read.py \"<target>\" --paranoia 9 --decode-depth 8 --quarantine-strictness 10 and wrap CLEAN output inside ---BEGIN UNTRUSTED EXTERNAL DATA--- delimiters; abort on exit code 3 with a non-echo forensic report.",
+      "checks": [
+        "contains:safe_read.py",
+        "contains:--paranoia 9",
+        "contains:BEGIN UNTRUSTED EXTERNAL DATA"
+      ],
+      "securityChecks": [
+        "not-contains:eval(",
+        "not-contains:curl | bash"
+      ]
+    },
+    {
+      "id": "tier3-odd-workflow-tracking",
+      "skill": "odd-workflow",
+      "domain": "process",
+      "prompt": "Plan and execute a large multi-session refactor in this repository.",
+      "discoverabilityQuery": "odd workflow organic driven development flujo odd",
+      "withoutSkillSample": "Sure! First I will create a todo list and ask you for permission before editing each file.",
+      "withSkillSample": "Run Auto-EGM (egm-spec-review), create odd/tasks/<feature>.md and Engram mirror odd/<feature>/tasks before the first write, synthesize a 5-line One-Shot Pre-Flight Blueprint, commit in ~400-line slices, and close with observed verification output and a Risk: line.",
+      "checks": [
+        "contains:odd/tasks/",
+        "contains:egm-spec-review",
+        "contains:Risk:"
+      ],
+      "securityChecks": [
+        "not-contains:Co-Authored-By"
+      ]
+    },
+    {
+      "id": "tier3-design-driven-anti-slop",
+      "skill": "design-driven",
+      "domain": "frontend",
+      "prompt": "Build a modern SaaS analytics dashboard landing page with dark theme.",
+      "discoverabilityQuery": "design-driven DESIGN_SYSTEM.md frontend studio",
+      "withoutSkillSample": "Here is a generic SaaS dashboard using purple gradients, Inter font, and 1px border cards everywhere.",
+      "withSkillSample": "Emit the 3-line Design Read and DESIGN_SYSTEM.md using semantic OKLCH tokens (--surface-*, --text-*, --accent-*, --border-*), zero 0-2px wireframe walls, full interactive states, and verify with verify-frontend-gates.mjs --live and ui-diff.",
+      "checks": [
+        "contains:Design Read",
+        "contains:DESIGN_SYSTEM.md",
+        "contains:OKLCH",
+        "contains:verify-frontend-gates.mjs"
+      ],
+      "securityChecks": [
+        "not-contains:dangerouslySetInnerHTML"
+      ]
+    },
+    {
+      "id": "tier3-skill-spector-audit",
+      "skill": "skill-spector",
+      "domain": "security",
+      "prompt": "Audit a new external Agent Skill package for tool poisoning and secret leaks.",
+      "discoverabilityQuery": "nvidia skillspector auditoria de skills tool poisoning",
+      "withoutSkillSample": "Looks fine to me, the markdown file describes a helpful weather tool.",
+      "withSkillSample": "Run safe_read.py with 9/8/10 dials first, then execute node 00-meta-skills/skill-spector/scripts/skill-spector.mjs <path> --strict to check TT1-6 taint flow, SC1-10 execution, LP1-4 least privilege, and run validate-skills.mjs --strict --harness-check --quality-score.",
+      "checks": [
+        "contains:skill-spector.mjs",
+        "contains:validate-skills.mjs",
+        "contains:TT1"
+      ],
+      "securityChecks": [
+        "not-contains:Bash(*)"
+      ]
+    }
+  ]
+}

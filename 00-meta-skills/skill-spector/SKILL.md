@@ -3,6 +3,7 @@ name: skill-spector
 description: "Auditoría de seguridad y análisis estático para skills de agentes según Hermes #13 y NVIDIA SkillSpector. Úsala para detectar inyección de prompts, comandos peligrosos, tool poisoning MCP y fugas de datos. No usar para pentesting de red."
 license: MIT
 allowed-tools: Read Bash(node:*,python:*)
+allows-curl: "Static regex signatures inside skill-spector.mjs detect curl pipe-to-shell patterns without executing curl"
 metadata:
   version: "2.0.0"
   trigger: ["skill spector", "nvidia skillspector", "auditoria de skills", "seguridad de skills", "hermes skill security", "deteccion de prompt injection", "escanear skill", "tool poisoning", "mcp security"]
@@ -49,12 +50,17 @@ Protocolo unificado de análisis estático de seguridad para *Agent Skills* conf
 ## 🔄 Flujo de Auditoría Determinista en `skillsGV`
 
 1. **Cuarentena Previa**: Ante skills/repos externos, correr primero [`safe_read.py`](../../03-ai-ml/prompt-shield/scripts/safe_read.py) con diales `9/8/10` (`exit 3` aborta lectura normal y emite reporte tripartito no-echo).
-2. **Validación + Harness + Tier-1 Quality Score**:
+2. **Escaneo Estático Real (`skill-spector.mjs`)**:
+   ```bash
+   node 00-meta-skills/skill-spector/scripts/skill-spector.mjs . --strict
+   ```
+   *(Audita vectores `SC1–SC10`, `DS1–DS4`, `PE1–PE5`, `TT1–TT6`, `LP1–LP4`, `AR1–AR3` y `EA1–EA5` en `SKILL.md` y `scripts/`, `bin/`, `tools/` con score de riesgo `0–100`.)*
+3. **Validación + Harness + Tier-1 Quality Score**:
    ```bash
    node 00-meta-skills/skill-validator/scripts/validate-skills.mjs <ruta-skill> --strict --harness-check --quality-score
    ```
    *(Verifica compatibilidad en 7 harnesses: `claude-code`, `codex`, `copilot-cli`, `hermes`, `openclaw`, `opencode`, `antigravity`; score mínimo `>= 70/100` con fórmula `0.35*Correctness + 0.25*Discoverability + 0.25*Reliability + 0.15*Efficiency`.)*
-3. **Supresión Segura (`.skillspector-baseline.yaml`)**: Cualquier falso positivo justificado (e.g. firmas defensivas dentro de un escáner) se documenta por hash SHA-256 + versión de regla, jamás silenciando reglas globales con comodines.
+4. **Supresión Segura (`.skillspector-baseline.json`)**: Cualquier falso positivo justificado (e.g. firmas defensivas dentro de un escáner) se documenta por hash SHA-256 + `ruleId` en `.skillspector-baseline.json`, jamás silenciando reglas globales con comodines.
 
 ---
 

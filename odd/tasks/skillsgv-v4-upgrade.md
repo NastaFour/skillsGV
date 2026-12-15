@@ -25,13 +25,14 @@ Engram Mirror: `pending` (Engram MCP `mem_current_project` resolved `C:\Users\j1
 ## Tasks
 
 - [x] **T1** (S1 | route: inline | status: completed): Hygiene, `.gitignore`, `skill-router.mjs` `--no-turn-cache`, `catalog-doctor.test.mjs` deterministic hash exclusion, `gentle-ai-dsh/verify.mjs` safe evaluator, and Gentle-AI 5.3.0 doc alignment (`pnpm test` 287/287 PASS, `pnpm test:addon` 3/3 PASS, `catalog-doctor` 7/7 PASS).
-- [ ] **T2** (S2 | route: inline | status: in_progress): Implement `skill-spector.mjs` + `.skillspector-baseline.json`, fix `validate-skills.mjs`, and add `test/skill-spector.test.mjs`.
-- [ ] **T3** (S2 | route: inline | status: pending): Implement `audit-tier2-overlap.mjs`, fix `pilot-eval.mjs`, implement `eval-skill-lift.mjs` + `evals/tier3-tasks/` + tests.
-- [ ] **T4** (S3 | route: inline | status: pending): Installer token diet (`core` default, `--prune-deprecated`), `check-install-state.mjs` fix, registry exclusion of all deprecated skills, and de-dogmatizing meta-skills.
+- [x] **T2** (S2 | route: inline | status: completed): Implement `skill-spector.mjs` + `.skillspector-baseline.json`, fix `validate-skills.mjs`, and add `test/skill-spector.test.mjs` (`pnpm spector -- --strict`: Risk `0/100`, `2` SHA-256 baselined; `validate-skills --strict --harness-check --quality-score`: `259/259` pass, avg `98.6`, min `97.5`).
+- [x] **T3** (S2 | route: inline | status: completed): Implement `audit-tier2-overlap.mjs`, fix `pilot-eval.mjs`, implement `eval-skill-lift.mjs` + `evals/tier3-tasks/` + tests (`pnpm audit:tier2 -- --strict`: `0` undocumented critical overlaps / collisions; `pnpm eval:lift -- --mode dry-run`: `+100` pts lift, `100%` discoverability; `37/37` targeted tests PASS).
+- [ ] **T4** (S3 | route: inline | status: in_progress): Installer token diet (`core` default, `--prune-deprecated`), `check-install-state.mjs` fix, registry exclusion of all deprecated skills, and de-dogmatizing meta-skills.
 - [ ] **T5** (S4 | route: inline | status: pending): Author `mcp-code-mode` and `apple-hig-liquid-glass`; upgrade `motion-video-pipeline`, `visual-effects`, `design-driven`, and `nano-banana`.
 - [ ] **T6** (S4 | route: inline | status: pending): Sync catalog manifest/indexes/addon, add Tier-3 eval tasks for new skills, and run full verification suite.
 
 ## Log
 
 - **L1 (2026-12-14)**: User authorized planning and execution for `skillsGV` ("SkillHeve") upgrade in this repository after separating `robloxIA` into its own prompt/chat. Branch `feat/skillsgv-v4-nvidia-eval-upgrade` created cleanly from `main`.
-- **L2 (2026-12-15)**: T1 completed (`verify.mjs` hardened with zero-eval `evaluateSafePresetExpr`, `skill-router.mjs` `--no-turn-cache`, `catalog-doctor.test.mjs` deterministic hashing, Gentle-AI 5.3.0 alignment + `catalog.json`/`SKILLS.md` synced). Observed: `pnpm test` 287/287 PASS, `pnpm test:addon` 3/3 PASS, `catalog-doctor` 7/7 PASS. Risk: item 3 (shared `skill-router.mjs` flag and `gentle-ai-dsh/verify.mjs` evaluator).
+- **L2 (2026-12-15)**: T1 completed (`81e6ed4`).
+- **L3 (2026-12-15)**: T2 + T3 completed (`skill-spector.mjs` Risk `0/100`, `validate-skills.mjs` `parseTriggers` + blocking `<70` + `openclawTruncatedCount`, `audit-tier2-overlap.mjs` `0` undocumented critical overlaps/collisions, `eval-skill-lift.mjs` + `pilot-eval.mjs` honest attribution, `37/37` targeted tests PASS). Risk: item 3 (shared `validate-skills.mjs` CLI/JSON schema & `package.json` scripts).
