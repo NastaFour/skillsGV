@@ -1,57 +1,33 @@
 ---
 name: tech-stack-advisor
-description: Autonomously select the optimal technology stack for a new project or feature based exclusively on the developer's known skills and proficiencies. Use this skill when proposing architectures, starting new projects, or dynamically updating the PROJECT_TRACKER.md.
+description: "Select and justify a pragmatic technology stack aligned with project requirements, team proficiency, and catalog skills. Use when proposing architectures or evaluating stack trade-offs for a new project. Do NOT use for locking into a single vendor stack when project constraints require Go, Python, Java, Angular, or native mobile."
 license: MIT
-compatibility: "Compatible with Claude Code, OpenCode, Cursor, Copilot, Codex. Requires Node 20+ and pnpm 9+."
-allowed-tools: Bash(node:*) Read
+compatibility: "Compatible with Claude Code, OpenCode, Cursor, Copilot, Codex, Antigravity. Requires Node 20+ and pnpm 9+."
+allowed-tools: Read
 metadata:
-  trigger: ["tech stack advisor"]
+  trigger: ["tech stack advisor", "choose tech stack", "stack selection"]
   scope: [global, project]
-  version: "1.0.0"
+  version: "2.0.0"
 ---
 
-This skill acts as an architectural advisor. It guides the AI to propose, select, and justify technologies for a project by relying strictly on the developer's mastered toolbelt. It prevents the AI from suggesting random frameworks, ensuring high development velocity.
+# Tech Stack Advisor (Polyglot & Requirement-Driven)
 
-## The Developer's Arsenal (Context)
+Selects the simplest, highest-leverage technology stack grounded in real project constraints (latency, SEO, team experience, deployment target, and operational budget) rather than dogma.
 
-The developer (Nasta) is highly proficient in the following domains. **ONLY** select technologies from this list when architecting solutions, unless the user explicitly asks to explore something completely new:
+## Decision Matrix (Catalog-Aligned)
 
-### 🎨 Frontend
-- **Frameworks**: [React / Vite](../../05-frontend/react-vite/SKILL.md), [Next.js](../../05-frontend/nextjs-15/SKILL.md)
-- **Languages**: [TypeScript](../../06-code-quality/typescript/SKILL.md)
-- **Styling**: [Tailwind CSS](../../05-frontend/tailwind-4/SKILL.md) (or Vanilla CSS depending on instructions)
+| Workload / Surface | Recommended Primary Stack | Catalog Skills |
+|---|---|---|
+| **Web App (SEO / SSR / Fullstack)** | Next.js 15 App Router + React 19 + Tailwind 4 + Zod 4 | `nextjs-15`, `react-19`, `tailwind-4`, `zod-4` |
+| **SPA / Internal Dashboard** | React + Vite + Zustand 5 + Tailwind 4 (or Angular 21+ Signals for enterprise) | `react-vite`, `zustand-5`, `angular-core`, `angular-architecture` |
+| **TypeScript API / Edge** | Node 20+ / Hono or Express + PostgreSQL + Prisma + Drizzle | `modern-ts-backend`, `expressjs`, `postgresql`, `prisma-orm` |
+| **Python API / Data / AI** | Django REST Framework or FastAPI + pytest + uv | `django-drf`, `pytest`, `rag-knowledge-systems` |
+| **High-Concurrency Services / CLI** | Go (`go test` + Bubbletea) or Java 21 + Spring Boot 3 | `go-testing`, `java-21`, `spring-boot-3` |
+| **Mobile / Desktop** | Expo / React Native, SwiftUI native, Kotlin Compose, or Electron | `react-native`, `swiftui-native`, `kotlin-android-compose`, `electron` |
+| **AI / Agentic Pipelines** | AI SDK 5 + MCP Code-Mode + Prompt-Shield + Context Engineering | `ai-sdk-5`, `mcp-code-mode`, `prompt-shield`, `context-engineering` |
 
-### ⚙️ Backend
-- **Core**: [Node.js](../../04-backend/nodejs/SKILL.md), [Express.js](../../04-backend/expressjs/SKILL.md)
-- **Database**: [PostgreSQL](../../04-backend/postgresql/SKILL.md)
-- **ORM/Data**: [Prisma ORM](../../04-backend/prisma-orm/SKILL.md)
+## Selection Routine
 
-### 🏗️ Arquitectura & DevOps
-- **Structure**: [Microservicios](../../04-backend/microservices/SKILL.md), [pnpm Workspaces](../../06-code-quality/pnpm-workspaces/SKILL.md)
-- **Real-Time**: [Socket.io](../../04-backend/socketio/SKILL.md)
-- **Security**: [JWT / bcryptjs](../../04-backend/jwt-bcrypt/SKILL.md)
-
-### 🧠 Inteligencia Artificial
-- **Capabilities**: [AI Orchestration](../../03-ai-ml/ai-orchestration/SKILL.md), [LLM Integration](../../03-ai-ml/llm-integration/SKILL.md)
-- **Optimization**: [Prompt Engineering](../../03-ai-ml/prompt-engineering/SKILL.md)
-- **Infrastructure**: [API AI Billing](../../03-ai-ml/api-ai-billing/SKILL.md)
-
-### 📱 Apps Multiplataforma
-- **Mobile Native**: [React Native](../../05-frontend/react-native/SKILL.md), [Expo](../../05-frontend/expo-production-auditor/SKILL.md)
-- **Desktop**: [Electron.js](../../05-frontend/electron/SKILL.md)
-- **Web App**: [PWA / Capacitor](../../05-frontend/pwa-capacitor/SKILL.md)
-
-## Tech Selection Guidelines
-
-When the user asks you to start a project or suggest an architecture, execute this routine:
-
-1. **Analyze Requirements**: 
-   - *¿Es un proyecto centrado en SEO o e-commerce?* -> Sugiere Next.js.
-   - *¿Es un panel de administración rápido?* -> Sugiere React + Vite.
-   - *¿Necesita chat o notificaciones en vivo?* -> Sugiere Node + Express + Socket.io.
-   - *¿Es app de escritorio?* -> Sugiere Electron.js + Vite.
-2. **Compile the Stack**: Pick exactly what is needed from the arsenal above. Do not over-engineer.
-3. **Present & Justify**: Present the chosen stack to the user, briefly explaining *why* those specific tools from their arsenal are the best fit for this specific project.
-4. **Update the Ledger**: Once the user approves the stack, assume the initiative and gracefully update the `Tech Stack` and `Decision Log` sections in the `PROJECT_TRACKER.md` file without being told.
-
-**CRITICAL**: NEVER suggest tools outside of this list (e.g., Do not suggest MongoDB, Vue.js, Angular, Django, Go) unless specifically commanded. Maximize the developer's existing strengths.
+1. **Extract Constraints**: Identify target platform, SEO needs, concurrency/IO profile, persistence model, and existing team expertise.
+2. **Minimize Moving Parts**: Prefer a modular monolith over microservices until scaling or team boundaries demand separation.
+3. **Document Trade-offs**: Record the selected stack and rejected alternatives in an ADR (`tech-escalation-adr`) or feature task log (`odd/tasks/<feature>.md`), never inventing unverified requirements.

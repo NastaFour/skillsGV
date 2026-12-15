@@ -61,7 +61,8 @@ let doUninstall = false;
 let doRollback = false;
 let noKernel = false;
 let skipDeprecated = true;
-let selectedTier = "full";
+let pruneDeprecated = true;
+let selectedTier = "core";
 let tierExplicit = false;
 
 for (let i = 0; i < args.length; i++) {
@@ -89,6 +90,8 @@ for (let i = 0; i < args.length; i++) {
   else if (a === "--no-kernel") noKernel = true;
   else if (a === "--include-deprecated") skipDeprecated = false;
   else if (a === "--skip-deprecated") skipDeprecated = true;
+  else if (a === "--prune-deprecated") pruneDeprecated = true;
+  else if (a === "--keep-deprecated") pruneDeprecated = false;
   else if (a === "--tier") {
     const val = args[++i]?.toLowerCase();
     if (!["core", "extended", "full"].includes(val)) {
@@ -236,7 +239,9 @@ Options:
                         on project installs.
   --include-deprecated Include deprecated skills (default: skip deprecated skills)
   --skip-deprecated    Skip deprecated skills during installation (default)
-  --tier <name>        Install tier: core, extended, or full (default: full)
+  --prune-deprecated   Remove previously owned skills that are now deprecated (default)
+  --keep-deprecated    Retain previously installed deprecated skills on disk
+  --tier <name>        Install tier: core, extended, or full (default: core)
                         core: ~35 foundational skills (ODD harness, quality, testing, UI, essential stack)
                         extended: core + dev roles, frameworks & extra tools (~100 skills)
                         full: all skills in catalog
@@ -313,7 +318,7 @@ function collectSkills(root) {
     if (skipDeprecated && (deprecatedSet.has(skillName) || (fmMatch && /\bdeprecated:\s*"?true"?/i.test(fmMatch[1])))) {
       continue;
     }
-    if (selectedTier !== "full") {
+    if (selectedTier !== "full" && (!onlySkills || tierExplicit)) {
       // Tier-0 kernel skills always install, regardless of the --tier rank
       // filter: the bootstrap kernel must never be silently omitted.
       if (!tier0Set.has(skillName)) {
@@ -469,6 +474,51 @@ function installSkillTracked(srcSkillDir, destSkillsDir, generation, entriesAcc)
   console.log(`  ✅ copied: ${skillName} (${files.length} files owned)`);
 }
 
+function collectDeprecatedNames(root) {
+  const deprecatedNames = new Set();
+  const catalogPath = join(root, "catalog.json");
+  if (existsSync(catalogPath)) {
+    try {
+      const cat = JSON.parse(readFileSync(catalogPath, "utf8"));
+      for (const s of cat.skills || []) {
+        if (s.deprecated === true) deprecatedNames.add(s.name);
+      }
+    } catch {}
+  }
+  for (const rel of walkSkillPaths(root)) {
+    try {
+      const content = readFileSync(join(root, rel), "utf8");
+      const fmMatch = content.match(/^---\r?\n([\s\S]*?)\r?\n---/);
+      if (fmMatch && /\bdeprecated:\s*"?true"?/i.test(fmMatch[1])) {
+        deprecatedNames.add(basename(dirname(join(root, rel))));
+      }
+    } catch {}
+  }
+  return deprecatedNames;
+}
+
+function pruneOwnedDeprecated(installPath, mf, deprecatedNames) {
+  if (!mf || deprecatedNames.size === 0) return;
+  const owned = collectOwned(mf);
+  const stats = { removed: 0, retained: [] };
+  const removedPaths = [];
+  const prefix = installPath + sep;
+  for (const entry of owned) {
+    if (!entry.dest || !entry.dest.startsWith(prefix)) continue;
+    const relSkill = entry.dest.slice(prefix.length).split(sep)[0];
+    if (!deprecatedNames.has(relSkill)) continue;
+    if (dryRun) {
+      console.log(`  [dry-run] prune deprecated owned entry: ${entry.dest}`);
+    } else {
+      removeFileOwned(entry, stats, "pruned-deprecated");
+      removedPaths.push(entry.dest);
+    }
+  }
+  if (!dryRun && removedPaths.length > 0) {
+    pruneEmptyDirs(parentDirsOf(removedPaths, installPath));
+  }
+}
+
 /** Record a completed run as a new generation in the manifest. */
 function commitGeneration(toolIds, mode, entries, nextGen, kernelRecord = null) {
   if (dryRun || (entries.length === 0 && !kernelRecord)) return;
@@ -479,6 +529,7 @@ function commitGeneration(toolIds, mode, entries, nextGen, kernelRecord = null) 
       ts: mf.ts,
       tool: mf.tool,
       mode: mf.mode,
+      ...(mf.tier ? { tier: mf.tier } : {}),
       entries: mf.entries,
       ...(mf.kernel ? { kernel: mf.kernel } : {}),
     });
@@ -487,6 +538,7 @@ function commitGeneration(toolIds, mode, entries, nextGen, kernelRecord = null) 
   mf.ts = new Date().toISOString();
   mf.tool = toolIds.join("+");
   mf.mode = mode;
+  mf.tier = selectedTier;
   mf.entries = entries;
   mf.kernel = kernelRecord;
   saveManifest(mf);
@@ -883,10 +935,16 @@ function main() {
   const skills = collectSkills(CATALOG_ROOT);
   console.log(`📚 Found ${skills.length} skills in catalog${selectedTier !== "full" ? ` (tier: ${selectedTier})` : ""}${onlyCategories ? ` (filtered to: ${onlyCategories.join(", ")})` : ""}\n`);
 
+  const deprecatedNames = skipDeprecated && pruneDeprecated ? collectDeprecatedNames(CATALOG_ROOT) : new Set();
+
   for (const agent of filtered) {
     const installPath = target ? agent.projectInstallPath(target) : agent.globalInstallPath(home);
     console.log(`\n→ ${agent.name}${target ? ` (project: ${target})` : " (global)"}`);
     console.log(`  target: ${installPath}`);
+
+    if (skipDeprecated && pruneDeprecated && currentMf) {
+      pruneOwnedDeprecated(installPath, currentMf, deprecatedNames);
+    }
 
     if (!dryRun && !existsSync(dirname(installPath))) {
       try {

@@ -43,8 +43,8 @@ Catálogo de **259 skills** compatible con [agentskills.io](https://agentskills.
 | Skill | Path |
 |---|---|
 | cognitive-doc-design | [01-planning-process/cognitive-doc-design/SKILL.md](01-planning-process/cognitive-doc-design/SKILL.md) ← diseño de documentación técnica y guías reduciendo carga cognitiva |
-| project-tracker | [01-planning-process/project-tracker/SKILL.md](01-planning-process/project-tracker/SKILL.md) ← Maintain a strict, minimal-token context of the project's state, constraints, a… |
-| tech-stack-advisor | [01-planning-process/tech-stack-advisor/SKILL.md](01-planning-process/tech-stack-advisor/SKILL.md) ← Autonomously select the optimal technology stack for a new project or feature b… |
+| project-tracker | [01-planning-process/project-tracker/SKILL.md](01-planning-process/project-tracker/SKILL.md) ← Maintain a concise, minimal-token project ledger (`PROJECT_TRACKER.md`) for mul… |
+| tech-stack-advisor | [01-planning-process/tech-stack-advisor/SKILL.md](01-planning-process/tech-stack-advisor/SKILL.md) ← Select and justify a pragmatic technology stack aligned with project requiremen… |
 | application-workflow | [01-planning-process/application-workflow/SKILL.md](01-planning-process/application-workflow/SKILL.md) ← Fullstack business-logic and architecture orchestrator |
 | master-prompt | [01-planning-process/master-prompt/SKILL.md](01-planning-process/master-prompt/SKILL.md) ← Master prompt template to generate autonomous Expo Go mobile demo applications |
 | agents | [01-planning-process/agents/SKILL.md](01-planning-process/agents/SKILL.md) ← Orchestration guide for a team of 9 specialized virtual agents in the applicati… |

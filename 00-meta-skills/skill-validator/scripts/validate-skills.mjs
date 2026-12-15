@@ -992,6 +992,18 @@ function runRegistryConsistencyCheck(skills, targetPath) {
 
   const skillsMdEntries = parseSkillsMdEntries(readFileSync(skillsMdPath, "utf8"));
   const registryEntries = parseRegistryEntries(readFileSync(registryPath, "utf8"));
+  const deprecatedNames = new Set();
+  for (const skillFile of skills) {
+    try {
+      const parsed = parseFrontmatter(readFileSync(skillFile, "utf8"));
+      if (!parsed) continue;
+      const skillName = (getField(parsed.front, "name") || basename(dirname(skillFile))).replace(/^["']|["']$/g, "");
+      const isDep =
+        getField(parsed.front, "deprecated") === "true" ||
+        getNestedField(parsed.front, "metadata", "deprecated") === "true";
+      if (isDep && skillName) deprecatedNames.add(skillName);
+    } catch {}
+  }
 
   const ABSOLUTE_PATH_RE = /^[A-Za-z]:[\\/]|^\\\\|^\/(?:home|Users)/i;
 
@@ -1012,9 +1024,9 @@ function runRegistryConsistencyCheck(skills, targetPath) {
     }
   }
 
-  // 2. Every non-excluded skill in SKILLS.md must exist in the registry.
+  // 2. Every non-excluded active skill in SKILLS.md must exist in the registry.
   for (const [name, path] of skillsMdEntries) {
-    if (isRegistryExcluded(name)) continue;
+    if (isRegistryExcluded(name) || deprecatedNames.has(name)) continue;
     const registryPath2 = registryEntries.get(name);
     if (registryPath2 === undefined) {
       issues.push({ severity: "error", check: "registry-entry-missing", msg: `Skill "${name}" is in SKILLS.md but missing in .atl/skill-registry.md` });

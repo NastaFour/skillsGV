@@ -665,7 +665,7 @@
       "name": "expert-debugger",
       "path": "02-dev-roles/expert-debugger/SKILL.md",
       "category": "02-dev-roles",
-      "tier": "core",
+      "tier": "full",
       "tier0": false,
       "deprecated": true,
       "note": null,

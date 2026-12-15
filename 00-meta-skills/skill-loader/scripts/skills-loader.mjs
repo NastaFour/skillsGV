@@ -199,23 +199,26 @@ function buildIndex(cache, root = CATALOG_ROOT) {
     const mtime = statSync(f).mtimeMs;
     const rel = relative(root, f);
     const cached = cache.files[rel];
-    let name, desc, scope;
-    if (cached && cached.mtime === mtime && cached.scope !== undefined) {
+    let name, desc, scope, deprecated;
+    if (cached && cached.mtime === mtime && cached.scope !== undefined && cached.deprecated !== undefined) {
       // Reuse cached parsed data — no re-read
       name = cached.name;
       desc = cached.desc;
       scope = cached.scope;
+      deprecated = cached.deprecated;
     } else {
-      // Re-parse frontmatter (also migrates pre-scope cache entries)
+      // Re-parse frontmatter (also migrates pre-scope/pre-deprecated cache entries)
       const content = readFileUtf8(f);
       const fm = parseFrontmatter(content);
       if (!fm) continue;
       name = getField(fm, "name") || basename(dirname(f));
       desc = (getField(fm, "description") || "").replace(/\s+/g, " ").trim();
       scope = getMetadataScope(fm);
-      cache.files[rel] = { mtime, name, desc, scope };
+      const depRaw = (getField(fm, "deprecated") || getNestedField(fm, "metadata", "deprecated") || "").replace(/^["']|["']$/g, "").trim();
+      deprecated = depRaw === "true";
+      cache.files[rel] = { mtime, name, desc, scope, deprecated };
     }
-    index.push({ name, desc, scope, file: f, rel });
+    index.push({ name, desc, scope, deprecated, file: f, rel });
   }
   return index;
 }
@@ -408,9 +411,9 @@ function modeEmitRegistry() {
   const index = buildIndex(cache, targetRoot);
   if (!customRoot) saveCache(cache);
 
-  // Index only skills that belong in the registry (exclude _shared, skill-registry, sdd-*)
+  // Index only active skills that belong in the registry (exclude _shared, skill-registry, sdd-*, and deprecated: true)
   const indexed = index
-    .filter((s) => !isRegistryExcluded(s.name))
+    .filter((s) => !s.deprecated && !isRegistryExcluded(s.name))
     .sort((a, b) => a.rel.localeCompare(b.rel));
 
   // Group by top-level category folder (first path segment), preserving catalog order.
