@@ -3,9 +3,10 @@
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
 import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import { dirname, join, resolve } from "node:path";
 import { runTier2Audit } from "../00-meta-skills/skill-validator/scripts/audit-tier2-overlap.mjs";
 
 function makeDir(t) {
@@ -59,4 +60,67 @@ ${longBody}
   assert.equal(report.summary.undocumentedCriticalOverlaps, 1);
   assert.equal(report.summary.undocumentedTriggerCollisions, 1);
   assert.equal(report.concisenessFlags.length, 2);
+});
+
+test("canonical: null peer groups suppress undocumented collisions without hijacking skill-router primary", (t) => {
+  const root = makeDir(t);
+  write(
+    join(root, "05-frontend", "skill-one", "SKILL.md"),
+    `---
+name: skill-one
+description: "First peer domain. Use when tuning React Compiler or form actions. Do NOT use for routing."
+license: MIT
+allowed-tools: Read
+metadata:
+  trigger: ["shared keyword"]
+  version: "1.0.0"
+---
+Body one.
+`
+  );
+  write(
+    join(root, "05-frontend", "skill-two", "SKILL.md"),
+    `---
+name: skill-two
+description: "First peer domain. Use when tuning React Compiler or form actions. Do NOT use for routing."
+license: MIT
+allowed-tools: Read
+metadata:
+  trigger: ["shared keyword"]
+  version: "1.0.0"
+---
+Body two.
+`
+  );
+  write(
+    join(root, "00-meta-skills", "skill-router", "references", "overlap-matrix.json"),
+    JSON.stringify({
+      groups: [
+        {
+          id: "peer-pair",
+          canonical: null,
+          members: ["skill-one", "skill-two"],
+          note: "Documented peer pair without canonical override",
+        },
+      ],
+    })
+  );
+
+  const auditReport = runTier2Audit(root, { threshold: 0.72 });
+  assert.equal(auditReport.summary.undocumentedCriticalOverlaps, 0);
+  assert.equal(auditReport.summary.undocumentedTriggerCollisions, 0);
+
+  const routerOut = execFileSync(
+    process.execPath,
+    [
+      resolve("00-meta-skills/skill-router/scripts/skill-router.mjs"),
+      "--query",
+      "Migrate legacy form to React 19 useActionState Server Actions with React Compiler and useOptimistic",
+      "--json",
+      "--no-turn-cache",
+    ],
+    { encoding: "utf8" }
+  );
+  const parsed = JSON.parse(routerOut);
+  assert.equal(parsed.primary, "react-19");
 });

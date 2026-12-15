@@ -1,6 +1,6 @@
 # SKILLS.md — Índice de Skills · Portable 2026 (pnpm)
 
-Catálogo de **259 skills** compatible con [agentskills.io](https://agentskills.io/specification), Claude Code, Cursor, OpenCode, Copilot, Codex, Gemini CLI, Antigravity, Kiro, Windsurf y DeepSeek IDE. Agnóstico al proyecto: las skills se aplican a cualquier monorepo pnpm. Incluye metodologías adaptadas con permiso de [Anthropic `skills`](https://github.com/anthropics/skills), [Vercel Labs `agent-skills`](https://github.com/vercel-labs/agent-skills), [obra `superpowers`](https://github.com/obra/superpowers) y [Gentleman Programming](https://github.com/Gentleman-Programming) (Engram, gentle-ai, GGA, Gentleman.Dots, gentleman-skills).
+Catálogo de **261 skills** compatible con [agentskills.io](https://agentskills.io/specification), Claude Code, Cursor, OpenCode, Copilot, Codex, Gemini CLI, Antigravity, Kiro, Windsurf y DeepSeek IDE. Agnóstico al proyecto: las skills se aplican a cualquier monorepo pnpm. Incluye metodologías adaptadas con permiso de [Anthropic `skills`](https://github.com/anthropics/skills), [Vercel Labs `agent-skills`](https://github.com/vercel-labs/agent-skills), [obra `superpowers`](https://github.com/obra/superpowers) y [Gentleman Programming](https://github.com/Gentleman-Programming) (Engram, gentle-ai, GGA, Gentleman.Dots, gentleman-skills).
 
 > **Convención pnpm-only**: `npm`/`npx` están rechazados en todo el catálogo. Usar `pnpm` para instalar y correr scripts, y `pnpm dlx` como reemplazo de `npx`. El validador (`validate-skills.mjs --strict`) marca toda mención como ERROR salvo excepción documentada vía frontmatter `allows-npm`. El directorio `gentle-ai-dsh/` (addon DeepSeek Harness) es un bundle vendored y no forma parte de este índice.
 
@@ -121,6 +121,7 @@ Catálogo de **259 skills** compatible con [agentskills.io](https://agentskills.
 | multimodal-ai-pipelines | [03-ai-ml/multimodal-ai-pipelines/SKILL.md](03-ai-ml/multimodal-ai-pipelines/SKILL.md) ← Use when building applications that process images, PDFs, screenshots, audio st… |
 | rag-knowledge-systems | [03-ai-ml/rag-knowledge-systems/SKILL.md](03-ai-ml/rag-knowledge-systems/SKILL.md) ← Use when designing or optimizing RAG pipelines, document chunking, hybrid BM25… |
 | prompt-shield | [03-ai-ml/prompt-shield/SKILL.md](03-ai-ml/prompt-shield/SKILL.md) ← Enforces a strict read-only security quarantine and canonical de-obfuscation pi… |
+| mcp-code-mode | [03-ai-ml/mcp-code-mode/SKILL.md](03-ai-ml/mcp-code-mode/SKILL.md) ← Anthropic/Cloudflare Code Execution with MCP pattern (up to ~98% token reductio… |
 
 ## 04-backend
 
@@ -219,6 +220,7 @@ Catálogo de **259 skills** compatible con [agentskills.io](https://agentskills.
 | ui-diff | [05-frontend/ui-diff/SKILL.md](05-frontend/ui-diff/SKILL.md) ← visual regression, DOM geometry & 2x2 contact sheet |
 | kotlin-android-compose | [05-frontend/kotlin-android-compose/SKILL.md](05-frontend/kotlin-android-compose/SKILL.md) ← Official Google Android Jetpack Compose performance, layout, UI correctness, an… |
 | swiftui-native | [05-frontend/swiftui-native/SKILL.md](05-frontend/swiftui-native/SKILL.md) ← Apple-platform native UI and state architecture for SwiftUI (iOS, iPadOS, macOS… |
+| apple-hig-liquid-glass | [05-frontend/apple-hig-liquid-glass/SKILL.md](05-frontend/apple-hig-liquid-glass/SKILL.md) ← Apple Human Interface Guidelines & Liquid Glass optical design system for web a… |
 
 ## 06-code-quality
 

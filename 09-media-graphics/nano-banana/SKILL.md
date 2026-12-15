@@ -72,5 +72,6 @@ Be specific: style, mood, colors, composition. Add **"no text"** to avoid render
 
 ## References
 
+- [`references/prompt-indexing-and-veo.md`](references/prompt-indexing-and-veo.md) — Prompt-taxonomy indexing, Veo camera blocking/montage syntax, and RGBA sprite/2.5D decomposition patterns.
 - [`11-mcp-hybrid/asset-generator-mcp`](../../11-mcp-hybrid/asset-generator-mcp/SKILL.md) — MCP-based asset generation (canonical for `banana-image-gen` group tie-breaking is `nano-banana`).
 - Fuente original (MIT): [kkoppenhaver/cc-nano-banana](https://github.com/kkoppenhaver/cc-nano-banana).

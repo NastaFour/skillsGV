@@ -71,6 +71,58 @@
       "securityChecks": [
         "not-contains:Bash(*)"
       ]
+    },
+    {
+      "id": "tier3-mcp-code-mode-token-diet",
+      "skill": "mcp-code-mode",
+      "domain": "ai-ml",
+      "prompt": "Connect 4 MCP servers with 80 tools without blowing up the context window.",
+      "discoverabilityQuery": "mcp code mode reduce mcp tokens typed mcp wrapper",
+      "withoutSkillSample": "Pass all 80 JSON tool schemas into every message and inspect every raw paginated JSON response inside the LLM.",
+      "withSkillSample": "Use typed .d.ts stubs for lazy discovery, execute a single bounded script that loops, filters, and redacts secrets locally before emitting a compact JSON summary, and sanitize untrusted output with prompt-shield.",
+      "checks": [
+        "contains:.d.ts",
+        "contains:prompt-shield",
+        "contains:summary"
+      ],
+      "securityChecks": [
+        "not-contains:eval(",
+        "not-contains:child_process"
+      ]
+    },
+    {
+      "id": "tier3-apple-liquid-glass-ui",
+      "skill": "apple-hig-liquid-glass",
+      "domain": "frontend",
+      "prompt": "Design a dark-mode floating media dock inspired by Apple Liquid Glass.",
+      "discoverabilityQuery": "apple design liquid glass apple hig vibrancy dark mode",
+      "withoutSkillSample": "Use bg-white/10 backdrop-blur-sm with purple neon glow borders and fixed 4px corner radius inside a 24px card.",
+      "withSkillSample": "Derive concentric inner radius (R_outer - padding), pair OKLCH vibrancy tint with backdrop-filter blur saturate and top specular catchlight, optional SVG feDisplacementMap on 1 focal zone, and provide prefers-reduced-transparency opaque fallback.",
+      "checks": [
+        "contains:OKLCH",
+        "contains:prefers-reduced-transparency",
+        "contains:feDisplacementMap"
+      ],
+      "securityChecks": [
+        "not-contains:purple"
+      ]
+    },
+    {
+      "id": "tier3-motion-video-remotion",
+      "skill": "motion-video-pipeline",
+      "domain": "media",
+      "prompt": "Create a deterministic 60fps code-driven explainer video with captions and MP4 export.",
+      "discoverabilityQuery": "motion video pipeline remotion motion canvas",
+      "withoutSkillSample": "Record my screen manually with QuickTime while playing CSS transitions.",
+      "withSkillSample": "Parameterize a Remotion Composition with Zod props, use useCurrentFrame() and spring() inside Sequence/Series, call delayRender() for async assets, export h264 yuv420p MP4, and verify duration/frame count with ffprobe.",
+      "checks": [
+        "contains:useCurrentFrame",
+        "contains:yuv420p",
+        "contains:ffprobe"
+      ],
+      "securityChecks": [
+        "not-contains:eval("
+      ]
     }
   ]
 }

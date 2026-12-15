@@ -425,6 +425,7 @@ if (overlapGroups.length > 0 && scored.length > 0) {
   const top4Names = new Set(scored.slice(0, 4).map((s) => s.name));
   const leader = scored[0];
   for (const group of overlapGroups) {
+    if (!group.canonical) continue;
     const members = group.members || [];
     // De-tie only when the group actually leads the routing: the current top-1
     // candidate must be a member of the group. Otherwise the members sitting in

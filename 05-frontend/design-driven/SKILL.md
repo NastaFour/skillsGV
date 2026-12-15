@@ -72,3 +72,7 @@ Design Read:
 2. Hierarchy & Tokens: [--surface-*, --text-*, --accent-*, --border-* in OKLCH + typographic scale]
 3. Craft Signature: [3 mechanical rules + focal zone signature [Beyond-Baseline: <reason>]]
 ```
+
+## 📚 References
+
+- [`references/anti-slop-libraries.md`](references/anti-slop-libraries.md) — Archetype-mapped registry of curated anti-slop UI libraries (`shadcn/ui`, `Park UI`, `21st.dev`, `Cult UI`, `Smooth UI`, `Spell UI`, `8bitcn`, `Aceternity`, `Magic UI`) with `Rule of One` guardrails.

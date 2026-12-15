@@ -1,109 +1,74 @@
-# Glassmorphism — Real Implementation
+# Glassmorphism — Real OKLCH Implementation
+
+> For iOS/macOS-style optical refraction (`feDisplacementMap`), concentric squircle radii, and Apple HIG dark-mode vibrancy, see [`apple-hig-liquid-glass`](../../apple-hig-liquid-glass/SKILL.md).
 
 ## The Problem with "AI Slop" Glassmorphism
 
-Most AI-generated glassmorphism is just `bg-white/10 backdrop-blur-sm` — which looks like a muddy rectangle. Real glassmorphism needs **5 layers**:
+Most AI-generated glassmorphism is just `bg-white/10 backdrop-blur-sm` — which looks like a muddy rectangle. Real glassmorphism needs **5 layers** using semantic OKLCH tokens:
 
 ## The 5-Layer Glass Recipe
 
 ```css
 .glass-card {
-  /* Layer 1: Translucent background */
-  background: hsl(0 0% 100% / 0.08);
+  /* Layer 1: Translucent OKLCH background */
+  background: oklch(1 0 0 / 0.08);
 
   /* Layer 2: Backdrop blur (the frost effect) */
   backdrop-filter: blur(16px) saturate(180%);
   -webkit-backdrop-filter: blur(16px) saturate(180%);
 
   /* Layer 3: Border luminosity (edge light refraction) */
-  border: 1px solid hsl(0 0% 100% / 0.12);
+  border: 1px solid oklch(1 0 0 / 0.14);
 
-  /* Layer 4: Inner glow (top edge highlight) */
+  /* Layer 4: Inner catchlight + ambient elevation */
   box-shadow:
-    inset 0 1px 0 hsl(0 0% 100% / 0.15),   /* top highlight */
-    0 8px 32px hsl(0 0% 0% / 0.2);          /* drop shadow */
+    inset 0 1px 0 oklch(1 0 0 / 0.18),
+    0 8px 32px oklch(0.12 0.01 250 / 0.28);
 
-  /* Layer 5: Subtle noise texture overlay (breaks banding) */
+  /* Layer 5: Subtle noise texture overlay (breaks gradient banding) */
   position: relative;
 }
-.glass-card::before {
-  content: "";
-  position: absolute;
-  inset: 0;
-  background-image: url("data:image/svg+xml,...noise svg...");
-  opacity: 0.03;
-  border-radius: inherit;
-  pointer-events: none;
-}
 ```
 
-## Tailwind Implementation
-
-```html
-<div class="relative rounded-2xl bg-white/8 backdrop-blur-xl backdrop-saturate-150
-            border border-white/12 shadow-[inset_0_1px_0_hsl(0_0%_100%_/_0.15),0_8px_32px_hsl(0_0%_0%_/_0.2)]">
-  <!-- content -->
-</div>
-```
-
-## Fallback (No backdrop-filter support)
+## Fallback (No `backdrop-filter` or `prefers-reduced-transparency`)
 
 ```css
 @supports not (backdrop-filter: blur(16px)) {
   .glass-card {
-    background: hsl(0 0% 100% / 0.92); /* near-opaque fallback */
+    background: var(--surface-elevated, oklch(0.22 0.01 250));
+    backdrop-filter: none;
+  }
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  .glass-card {
+    background: var(--surface-elevated, oklch(0.22 0.01 250));
     backdrop-filter: none;
   }
 }
 ```
 
-## Variations
-
-### Dark Glass (for dark mode)
+## Dark Glass & Tinted Variants (OKLCH)
 
 ```css
 .glass-dark {
-  background: hsl(0 0% 0% / 0.4);
-  backdrop-filter: blur(20px) saturate(120%);
-  border: 1px solid hsl(0 0% 100% / 0.08);
-  box-shadow: inset 0 1px 0 hsl(0 0% 100% / 0.1), 0 8px 32px hsl(0 0% 0% / 0.4);
+  background: oklch(0.14 0.01 250 / 0.55);
+  backdrop-filter: blur(20px) saturate(135%);
+  border: 1px solid oklch(0.98 0 0 / 0.10);
+  box-shadow: inset 0 1px 0 oklch(0.98 0 0 / 0.12), 0 8px 32px oklch(0.05 0.01 250 / 0.45);
+}
+
+.glass-accent {
+  background: color-mix(in oklch, var(--accent-primary, oklch(0.68 0.15 230)) 14%, transparent);
+  backdrop-filter: blur(16px) saturate(160%);
+  border: 1px solid color-mix(in oklch, var(--accent-primary, oklch(0.68 0.15 230)) 26%, transparent);
 }
 ```
 
-### Colored Glass (tinted)
-
-```css
-.glass-primary {
-  background: hsl(199 89% 48% / 0.12);
-  backdrop-filter: blur(16px);
-  border: 1px solid hsl(199 89% 48% / 0.2);
-  box-shadow: inset 0 1px 0 hsl(199 89% 48% / 0.15);
-}
-```
-
-## Do/Don't
+## Do / Don't
 
 | ✅ Do | ❌ Don't |
 |---|---|
-| Glass on top of a colorful/gradient background | Glass on flat solid background (invisible) |
-| One glass layer per view section | Nested glass inside glass (muddy) |
-| `blur(16px)` or `blur(20px)` for real frost | `blur(4px)` (too subtle, looks broken) |
-| `saturate(180%)` for vibrant glass | No saturate (looks washed out) |
-| Noise overlay to break banding | Skip noise (banding on gradients) |
-| Solid fallback for `@supports not` | No fallback (breaks in Firefox old) |
-
-## Blueprint: Premium Hero Section
-
-```html
-<!-- Hero with mesh gradient bg + glass card -->
-<section class="relative min-h-screen overflow-hidden">
-  <!-- Mesh gradient background -->
-  <div class="absolute inset-0 bg-[radial-gradient(circle_at_20%_20%,hsl(280_90%_65%_/_0.3),transparent),radial-gradient(circle_at_80%_60%,hsl(195_85%_50%_/_0.3),transparent)]"></div>
-
-  <!-- Glass content card -->
-  <div class="relative z-10 mx-auto max-w-2xl rounded-3xl bg-white/8 backdrop-blur-xl backdrop-saturate-150 border border-white/12 p-8 shadow-[inset_0_1px_0_hsl(0_0%_100%_/_0.15),0_16px_48px_hsl(0_0%_0%_/_0.3)]">
-    <h1 class="text-5xl font-bold text-white">Premium Glass UI</h1>
-    <p class="mt-4 text-lg text-white/70">Not your average AI-generated card.</p>
-  </div>
-</section>
-```
+| Place glass over rich photography or subtle tonal depth | Stack nested glass inside glass (muddy contrast) |
+| Limit to 1 focal glass layer per viewport section | Slap blur + purple AI neon glows onto every card |
+| Provide `@supports not` + `prefers-reduced-transparency` fallbacks | Ignore low-contrast white text over bright regions |

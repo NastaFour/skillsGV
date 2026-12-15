@@ -45,5 +45,7 @@ Exporting a video file (`MP4`/`WebM`/`GIF`) activates this skill. Live interacti
 
 - Report final video path, codec, resolution, `fps`, frame count, shot timeline, and asset licenses.
 - [`references/motion-studio-22.md`](references/motion-studio-22.md) — Complete 22-repository reference guide across Tiers A–D.
+- [`references/remotion-and-motion-canvas.md`](references/remotion-and-motion-canvas.md) — Idiomatic Remotion `<Composition>`/`<Series>`/Zod props, Motion Canvas generators, and Manim patterns.
+- [`references/explainer-and-25d-parallax.md`](references/explainer-and-25d-parallax.md) — Code-driven explainer videos (Three.js/Canvas/Konva/Two.js), 60fps 2.5D RGBA parallax, and tactile physical motion (`affordance`/`anime.js`).
 - [`../../05-frontend/web-animation-sources/SKILL.md`](../../05-frontend/web-animation-sources/SKILL.md) — Curated web animation inspiration index.
 - [`../../04-backend/mcp-integration/SKILL.md`](../../04-backend/mcp-integration/SKILL.md) — MCP asset tooling integration.

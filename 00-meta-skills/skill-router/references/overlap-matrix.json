@@ -52,7 +52,7 @@
     {
       "id": "anti-slop-frontend",
       "canonical": "design-driven",
-      "members": ["design-driven", "taste-skill", "impeccable", "hallmark-design-study", "ai-design-check-stageshow", "refactoring-ui", "ui-diff", "modern-web-guidance", "frontend-design", "design-system-tokens", "visual-effects", "web-design-guidelines", "ui-ux-pro-max"],
+      "members": ["design-driven", "taste-skill", "impeccable", "hallmark-design-study", "ai-design-check-stageshow", "refactoring-ui", "ui-diff", "modern-web-guidance", "frontend-design", "design-system-tokens", "visual-effects", "web-design-guidelines", "ui-ux-pro-max", "apple-hig-liquid-glass"],
       "note": "design-driven es el orquestador/entrevista en 3 fases. taste-skill gobierna diales/bans; impeccable comandos PRODUCT/DESIGN; hallmark-design-study analiza referencias; ai-design-check-stageshow audita superficie/previews; refactoring-ui calibra jerarquía/escala; ui-diff ejecuta geometría DOM y diff visual; modern-web-guidance aporta APIs web nativas y legacy-scan. Si puntúan juntas, gana design-driven y las demás quedan en secondary/tier1toLoad."
     },
     {
@@ -136,7 +136,7 @@
     {
       "id": "mobile-native-ecosystem",
       "canonical": "react-native",
-      "members": ["react-native", "expo-production-auditor", "swiftui-native", "kotlin-android-compose", "mobile-automation-mcp", "store-deployment-eas", "push-notifications"],
+      "members": ["react-native", "expo-production-auditor", "swiftui-native", "kotlin-android-compose", "mobile-automation-mcp", "store-deployment-eas", "push-notifications", "apple-hig-liquid-glass"],
       "note": "react-native es canónica para Expo/React Native; expo-production-auditor audita pre-release, swiftui-native y kotlin-android-compose cubren UI nativa SwiftUI y Kotlin/Compose (sin mezclar Flutter), mobile-automation-mcp conduce simuladores vía Maestro/mobile-mcp y store-deployment-eas automatiza EAS + App Store Connect CLI."
     },
     {
@@ -147,51 +147,57 @@
     },
     {
       "id": "session-continuity",
-      "canonical": "session-notes",
+      "canonical": null,
       "members": ["session-notes", "handoff"],
-      "note": "session-notes persiste transferencia entre sesiones; handoff compacta la sesión actual para otro agente."
+      "note": "Documented peer pair without canonical override: session-notes persists cross-session transfer, while handoff compacts the active session for another agent."
     },
     {
       "id": "frontend-build-debug",
-      "canonical": "frontend-debugging-protocol",
+      "canonical": null,
       "members": ["frontend-debugging-protocol", "build-config-validator"],
-      "note": "frontend-debugging-protocol diagnostica fallos visuales/CSS en runtime; build-config-validator valida la configuración estática del bundler."
+      "note": "Documented peer pair without canonical override: frontend-debugging-protocol diagnoses runtime visual/CSS issues, while build-config-validator validates static bundler config."
     },
     {
       "id": "ai-prompt-and-ops",
-      "canonical": "prompt-engineering",
-      "members": ["prompt-engineering", "ai-orchestration", "context-engineering", "api-ai-billing", "ai-scalability-mlops"],
-      "note": "prompt-engineering cubre diseño de prompts/CoT; ai-orchestration coordina grafos multi-agente; context-engineering gestiona presupuesto de contexto; api-ai-billing FinOps; ai-scalability-mlops telemetría y drift."
+      "canonical": null,
+      "members": ["prompt-engineering", "ai-orchestration", "context-engineering", "api-ai-billing", "ai-scalability-mlops", "mcp-code-mode"],
+      "note": "Documented peer group without canonical override so domain-specific triggers route directly to context-engineering, ai-orchestration, api-ai-billing, ai-scalability-mlops, or mcp-code-mode."
     },
     {
       "id": "distributed-backend-ops",
-      "canonical": "distributed-resilience-sre",
+      "canonical": null,
       "members": ["distributed-resilience-sre", "microservices", "payments", "nodejs", "observability", "monitoring", "push-notifications"],
-      "note": "distributed-resilience-sre cubre resiliencia SRE; microservices límites de servicio; payments idempotencia de cobros; nodejs runtime lifecycle; observability/monitoring telemetría y alertas."
+      "note": "Documented peer group without canonical override so domain-specific queries route cleanly to microservices, payments, nodejs, observability, monitoring, or push-notifications."
     },
     {
       "id": "env-and-module-contracts",
-      "canonical": "env-management",
+      "canonical": null,
       "members": ["env-management", "nodejs-module-loading"],
-      "note": "env-management gestiona variables .env y validación; nodejs-module-loading orden de evaluación ESM y carga temprana de dotenv."
+      "note": "Documented peer pair without canonical override: env-management manages .env validation and secrets, while nodejs-module-loading covers ESM evaluation order and early dotenv loading."
     },
     {
       "id": "api-types-and-validation",
-      "canonical": "zod-4",
+      "canonical": null,
       "members": ["zod-4", "forms-validation-react", "api-response-normalizer", "prisma-frontend-types"],
-      "note": "zod-4 define esquemas de validación; forms-validation-react integra RHF+Zod; api-response-normalizer y prisma-frontend-types normalizan contratos y mapeo de tipos."
+      "note": "Documented peer group without canonical override so validation, RHF forms, normalizer, and Prisma type mapping route to their owning skill."
     },
     {
       "id": "react-nextjs-modern",
-      "canonical": "nextjs-15",
+      "canonical": null,
       "members": ["nextjs-15", "react-19"],
-      "note": "nextjs-15 cubre App Router y Server Actions; react-19 cubre React Compiler y primitivas de React 19."
+      "note": "Documented peer pair without canonical override: nextjs-15 covers App Router and Next.js routing/Actions, while react-19 covers React Compiler, hooks, and React 19 primitives so higher-scoring specific queries stay primary."
     },
     {
       "id": "telemetry-observability",
-      "canonical": "observability",
+      "canonical": null,
       "members": ["observability", "monitoring", "ai-scalability-mlops"],
-      "note": "observability configura OpenTelemetry/Prometheus; monitoring cubre logs/healthchecks/alertas; ai-scalability-mlops cubre telemetría específica de modelos AI/ML y drift."
+      "note": "Documented peer group without canonical override: observability covers OpenTelemetry/Prometheus, monitoring covers healthchecks/alerts, and ai-scalability-mlops covers AI/ML drift telemetry."
+    },
+    {
+      "id": "mcp-tooling-and-code-mode",
+      "canonical": null,
+      "members": ["mcp-code-mode", "mcp-integration"],
+      "note": "Documented peer pair without canonical override: mcp-integration configures static MCP servers, while mcp-code-mode optimizes large-tool schemas with typed sandbox wrappers."
     }
   ]
 }
