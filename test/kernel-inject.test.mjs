@@ -374,7 +374,7 @@ test("installer: --tier core force-includes every tier0:true skill and skips dep
   const script = join(CATALOG_ROOT, "00-meta-skills", "skill-sync", "scripts", "install-skills.mjs");
   // --symlink dry-run prints one plan line per skill per tool ("<src> -> <dest>"),
   // so the plan is auditable without a detected tool or disk writes.
-  const out = execFileSync(process.execPath, [script, "--dry-run", "--symlink", "--all-tools", "--tier", "core"], {
+  const out = execFileSync(process.execPath, [script, "--dry-run", "--symlink", "--all-tools", "--tier", "core", "--verbose"], {
     cwd: CATALOG_ROOT,
     encoding: "utf8",
     maxBuffer: 32 * 1024 * 1024,

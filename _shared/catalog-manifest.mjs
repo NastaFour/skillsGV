@@ -43,7 +43,7 @@ const __dirname = dirname(fileURLToPath(import.meta.url));
 export const REPO_ROOT = resolve(__dirname, "..");
 
 /** Directories that are never part of the skill catalog (mirrors the validator). */
-export const EXCLUDED_DIRS = new Set(["gentle-ai-dsh", "_shared", "node_modules", ".git", "Anti rats"]);
+export const EXCLUDED_DIRS = new Set(["gentle-ai-dsh", "_shared", "node_modules", ".git"]);
 
 /** Top-level category folders (`00-`..`12-`) and explicit root-level skill allowlist. */
 export const CATALOG_CATEGORY_RE = /^\d{2}-[a-z0-9-]+$/;
@@ -88,7 +88,7 @@ const linesWithEol = (text) => text.split(/(?<=\n)/);
 /**
  * Relative POSIX paths of every catalog SKILL.md (sorted), excluding
  * `_shared/`, `gentle-ai-dsh/`, `node_modules/`, `.git/`, dot-directories,
- * `Anti rats/`, and `copia-de-seguridad*` directories. When walking the repo
+ * and `copia-de-seguridad*` directories. When walking the repo
  * catalog root (`REPO_ROOT` or `isCatalogRoot: true`), top-level descent is
  * restricted to numbered category folders (`00-`..`12-`) plus `ROOT_SKILL_ALLOWLIST`.
  */
