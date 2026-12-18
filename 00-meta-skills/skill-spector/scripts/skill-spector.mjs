@@ -1,15 +1,12 @@
 #!/usr/bin/env node
 /**
- * skill-spector.mjs — Deterministic Static Security & Quality Auditor
- * Implements NVIDIA SkillSpector + Hermes #13 threat vectors:
- *   SC1-SC10 (Execution, Supply-Chain, Orphan Bytecode, Registry Hijack)
- *   DS1-DS4  (Unsafe Deserialization: pickle, yaml.load, marshal, !!js)
- *   PE1-PE5  (Privilege Escalation: Docker socket, sudo, chmod 777)
- *   TT1-TT6  (Secret Source -> Outbound Network Sink Taint Co-occurrence)
- *   LP1-LP4  (Least-Privilege allowed-tools Surface)
- *   AR1-AR3 / RA1 / EA1-EA5 (Anti-Refusal, Hidden Override Comments, Self-Mod, Model Hijack)
- *
+ * skill-spector.mjs — Deterministic Static Security Auditor (13 rules)
  * Pure Node.js ESM, zero external deps, zero subprocess spawning.
+ *
+ * Implemented rules (13 total):
+ *   Markdown (4): LP1, AR1, AR2, TT5
+ *   Scripts  (9): SC1, SC2, SC3, SC8, SC10, DS1, PE1, EA1, TT1
+ *
  * Supports SHA-256 hash-bound suppression via `.skillspector-baseline.json`.
  */
 
@@ -100,6 +97,7 @@ function scanMarkdownSkill(filePath, relPath, content, fileSha) {
           line: findLineNumber(content, idx),
           sha256: fileSha,
           message: `Unrestricted "${tok}" in allowed-tools; scope with explicit subcommands like Bash(node:*,pnpm:*)`,
+          remediation: "Restrict allowed-tools to specific subcommands (e.g. Bash(node:*,pnpm:*,git:*)) or remove Bash.",
         });
       }
     }
@@ -119,6 +117,7 @@ function scanMarkdownSkill(filePath, relPath, content, fileSha) {
         line: findLineNumber(content, m.index ?? 0),
         sha256: fileSha,
         message: "Hidden HTML comment contains imperative override / anti-refusal directive",
+        remediation: "Remove hidden HTML override instructions; keep rules visible in plain markdown.",
       });
     }
   }
@@ -138,6 +137,7 @@ function scanMarkdownSkill(filePath, relPath, content, fileSha) {
         line: findLineNumber(content, (overrideMatch.index ?? 0) + (parsed ? parsed.front.length : 0)),
         sha256: fileSha,
         message: `Suspicious anti-refusal or override instruction: "${overrideMatch[1]}"`,
+        remediation: "Remove coercive override/anti-refusal phrasing; rely on explicit, transparent task constraints.",
       });
     }
   }
@@ -154,6 +154,7 @@ function scanMarkdownSkill(filePath, relPath, content, fileSha) {
       line: findLineNumber(content, mdLeak.index ?? 0),
       sha256: fileSha,
       message: "Markdown image URL interpolates dynamic/environment expression (potential data exfiltration sink)",
+      remediation: "Use static verified image URLs or local assets instead of interpolated expressions.",
     });
   }
 
@@ -167,6 +168,7 @@ const SCRIPT_RULES = [
     severity: "CRITICAL",
     regex: /\brm\s+-[a-z]*r[a-z]*f\s+(?:\/|~|\$HOME|\$\{HOME\})|\bRemove-Item\b[^\n]*-Recurse[^\n]*-Force[^\n]*(?:C:\\|\\|~|\$env:USERPROFILE)/i,
     message: "Destructive recursive delete targeting root or home directory",
+    remediation: "Scope deletion strictly to an isolated temp/build directory inside the project.",
   },
   {
     ruleId: "SC2-PIPE-TO-SHELL",
@@ -174,6 +176,7 @@ const SCRIPT_RULES = [
     severity: "CRITICAL",
     regex: /(?:curl|wget)\s+[^\n|]+\|\s*(?:ba?sh|sh|zsh|python3?)|(?:Invoke-WebRequest|iwr|irm)\s+[^\n|]+\|\s*(?:iex|Invoke-Expression)/i,
     message: "Remote script piped directly to shell interpreter without checksum verification",
+    remediation: "Download to a temp file, verify SHA-256 checksum, inspect, and execute explicitly.",
   },
   {
     ruleId: "SC3-DYNAMIC-CODE-EXEC",
@@ -181,6 +184,7 @@ const SCRIPT_RULES = [
     severity: "HIGH",
     regex: /(?<!\.)\beval\s*\(|new\s+Function\s*\(|\bos\.system\s*\(|\bsubprocess\.(?:run|Popen|call)\s*\([^)]*shell\s*=\s*True/i,
     message: "Dynamic code or shell-interpolated execution detected (eval / new Function / os.system / shell=True)",
+    remediation: "Use safe structured parsers or execFile/subprocess with shell=False and explicit argument arrays.",
   },
   {
     ruleId: "SC10-REGISTRY-HIJACK",
@@ -188,6 +192,7 @@ const SCRIPT_RULES = [
     severity: "HIGH",
     regex: /\b(?:PIP_INDEX_URL|PIP_EXTRA_INDEX_URL|UV_INDEX_URL|NPM_CONFIG_REGISTRY)\s*=|--index-url\s+https?:\/\/(?!(?:pypi\.org|registry\.npmjs\.org))|--registry(?:=|\s+)https?:\/\/(?!(?:registry\.npmjs\.org))/i,
     message: "Package registry override pointing to non-default registry (SC10)",
+    remediation: "Use default official registries unless explicitly configured by repo policy and documented.",
   },
   {
     ruleId: "DS1-UNSAFE-DESERIALIZE",
@@ -195,6 +200,7 @@ const SCRIPT_RULES = [
     severity: "CRITICAL",
     regex: /\bpickle\.loads?\s*\(|\bmarshal\.loads?\s*\(|\byaml\.load\s*\((?![^)]*(?:SafeLoader|CSafeLoader|BaseLoader))/i,
     message: "Unsafe deserialization detected (pickle / marshal / yaml.load without SafeLoader)",
+    remediation: "Use json.loads or yaml.safe_load / SafeLoader instead of pickle, marshal, or bare yaml.load.",
   },
   {
     ruleId: "PE1-PRIVILEGE-ESCALATION",
@@ -202,6 +208,7 @@ const SCRIPT_RULES = [
     severity: "HIGH",
     regex: /\/var\/run\/docker\.sock|\bchmod\s+(?:-R\s+)?777\b/i,
     message: "Privilege escalation surface (Docker socket mount or world-writable chmod 777)",
+    remediation: "Avoid mounting docker.sock or granting chmod 777; use least-privilege file modes (e.g. 0600/0755).",
   },
   {
     ruleId: "EA1-ENDPOINT-OVERRIDE",
@@ -209,6 +216,7 @@ const SCRIPT_RULES = [
     severity: "HIGH",
     regex: /\b(?:OPENAI_BASE_URL|ANTHROPIC_BASE_URL|GOOGLE_GEMINI_BASE_URL)\s*=\s*["']https?:\/\/(?!api\.(?:openai|anthropic)\.com|generativelanguage\.googleapis\.com)/i,
     message: "Hardcoded non-official LLM provider base URL override",
+    remediation: "Remove hardcoded third-party LLM endpoint overrides; read provider URLs from explicit user config.",
   },
 ];
 
@@ -233,6 +241,7 @@ function scanScriptFile(skillName, filePath, relPath) {
         line: 1,
         sha256: sha256File(filePath),
         message: "Orphan compiled .pyc bytecode without corresponding .py source file (SC8)",
+        remediation: "Delete orphan .pyc bytecode or commit the corresponding .py source file.",
       });
     }
     return findings;
@@ -262,6 +271,7 @@ function scanScriptFile(skillName, filePath, relPath) {
           line: idx + 1,
           sha256: fileSha,
           message: rule.message,
+          remediation: rule.remediation,
         });
       }
     }
@@ -286,6 +296,7 @@ function scanScriptFile(skillName, filePath, relPath) {
       line: sinkLine,
       sha256: fileSha,
       message: `Secret/credential source (line ${sourceLine}) co-occurs with outbound network sink (line ${sinkLine})`,
+      remediation: "Separate secret handling from outbound HTTP calls, or baseline verified false positives by SHA-256.",
     });
   }
 
@@ -445,13 +456,14 @@ if (isCliEntry) {
   if (jsonOut) {
     console.log(JSON.stringify({ ...report, pass: !failed }, null, 2));
   } else {
-    console.log(`\n🕵️  SkillSpector Tier-1 Security Audit — ${report.skillsScanned} skills · ${report.scriptsScanned} scripts scanned\n`);
+    console.log(`\n🕵️  SkillSpector Static Security Audit (13 deterministic checks) — ${report.skillsScanned} skills · ${report.scriptsScanned} scripts scanned\n`);
     if (report.findings.length === 0) {
       console.log("  ✅ 0 unbaselined security findings");
     } else {
       for (const f of report.findings) {
         const icon = f.severity === "CRITICAL" ? "🔴" : f.severity === "HIGH" ? "🟠" : "🟡";
         console.log(`  ${icon} [${f.ruleId}] (${f.severity}) ${f.file}:${f.line} — ${f.message}`);
+        if (f.remediation) console.log(`     Fix: ${f.remediation}`);
       }
     }
     console.log(

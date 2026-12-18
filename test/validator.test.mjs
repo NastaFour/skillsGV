@@ -149,3 +149,59 @@ metadata:
   assert.match(invalidIssues[0].msg, /unclosed double-quoted scalar/i);
   assert.match(invalidIssues[1].msg, /unquoted ": " in list item scalar/i);
 });
+
+test('validate-skills is quiet by default, supports --verbose and --lint-score, and --prompt-audit catches local paths & version drift', () => {
+  const quietOut = execFileSync(
+    'node',
+    [VALIDATOR_SCRIPT, '--skip-index-sync', '--strict', '--lint-score'],
+    { cwd: REPO_ROOT, encoding: 'utf8' }
+  );
+  assert.ok(!quietOut.includes('  ✅ '), 'default quiet mode must omit per-file passing lines');
+  assert.match(quietOut, /Static Lint & Structure Score \(Tier-1, non-empirical\)/);
+  assert.match(quietOut, /Lint Score: active avg /);
+  assert.ok(!quietOut.includes('NVIDIA SkillEvaluator'), 'must not display misleading official NVIDIA label');
+
+  const verboseOut = execFileSync(
+    'node',
+    [VALIDATOR_SCRIPT, '--skip-index-sync', '--strict', '--verbose'],
+    { cwd: REPO_ROOT, encoding: 'utf8' }
+  );
+  assert.ok(verboseOut.includes('  ✅ '), '--verbose must display per-file passing lines');
+
+  const tmpRoot = mkdtempSync(join(tmpdir(), 'prompt-audit-test-'));
+  try {
+    mkdirSync(join(tmpRoot, 'leaky-skill'), { recursive: true });
+    writeFileSync(
+      join(tmpRoot, 'leaky-skill', 'SKILL.md'),
+      `---
+name: leaky-skill
+description: "Sample skill. Use when testing prompt audit. Do NOT use for production."
+license: MIT
+allowed-tools: Read
+metadata:
+  trigger: ["sample"]
+  version: "1.0.0"
+---
+Run this from C:\\trabajos\\my-secret-app under Gentle-AI 5.0.0.
+`,
+      'utf8'
+    );
+    const out = execFileSync(
+      'node',
+      [VALIDATOR_SCRIPT, tmpRoot, '--skip-index-sync', '--prompt-audit', '--json'],
+      { cwd: REPO_ROOT, encoding: 'utf8' }
+    );
+    const parsed = JSON.parse(out);
+    const checks = parsed.results.flatMap((r) => r.issues.map((i) => i.check));
+    assert.ok(checks.includes('prompt-audit-local-path'), 'must flag hardcoded local path');
+    assert.ok(checks.includes('prompt-audit-version-drift'), 'must flag stale Gentle-AI 5.0.0 reference');
+  } catch (err) {
+    if (!err.stdout) throw err;
+    const parsed = JSON.parse(err.stdout);
+    const checks = parsed.results.flatMap((r) => r.issues.map((i) => i.check));
+    assert.ok(checks.includes('prompt-audit-local-path'), 'must flag hardcoded local path');
+    assert.ok(checks.includes('prompt-audit-version-drift'), 'must flag stale Gentle-AI 5.0.0 reference');
+  } finally {
+    try { rmSync(tmpRoot, { recursive: true, force: true }); } catch {}
+  }
+});

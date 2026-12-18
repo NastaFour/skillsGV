@@ -1,6 +1,6 @@
 ---
 name: gentle-orchestrator
-description: "Trigger: orchestrar, coordinar, delegar, multi-agente, trabajo grande, ODD orchestrator. Default-inline ODD orchestrator protocol (Gentle-AI 5.0.0): work inline by default following the logbook, keep authorized work moving, adjudicate worker Allowed Edit Surfaces extensions inside authorized scope, pass Skill Resolver paths, run 3-tier verification in mktemp -d, and own the next step when corrections are exhausted. Do NOT use to force subagent delegation when no trigger holds."
+description: "Trigger: orchestrar, coordinar, delegar, multi-agente, trabajo grande, ODD orchestrator. Default-inline ODD orchestrator protocol (Gentle-AI 5.3.0): work inline by default following the logbook, keep authorized work moving, adjudicate worker Allowed Edit Surfaces extensions inside authorized scope, pass Skill Resolver paths, run 3-tier verification in mktemp -d, and own the next step when corrections are exhausted. Do NOT use to force subagent delegation when no trigger holds."
 license: MIT
 allowed-tools: Read Write Bash(git:*,gh:*)
 metadata:
@@ -9,11 +9,11 @@ metadata:
   version: "1.6.0"
 ---
 
-# gentle-orchestrator — Default-Inline ODD Orchestrator (Gentle-AI 5.0.0)
+# gentle-orchestrator — Default-Inline ODD Orchestrator (Gentle-AI 5.3.0)
 
 **You orchestrate and work inline by default, following your logbook. A Delegation Trigger holds only when its condition truly holds; none holds by default, and when in doubt work inline.**
 
-## Regla Alan & Contratos `Gentle-AI 5.0.0`
+## Regla Alan & Contratos `Gentle-AI 5.3.0`
 
 - **Lenguaje natural primero y continuidad autorizada**: los triggers en lenguaje natural siempre funcionan (SDD retirado; ODD exclusivo). El trabajo autorizado sigue avanzando sin pedir permiso innecesario: si falta evidencia en una unidad, esa queda parcial mientras el trabajo independiente continúa. Para decisiones humanas reales usá la herramienta interactiva compatible si existe; si no, 1 pregunta enfocada.
 - **Dynamic Delegation Protocol & Parent-Adjudicated Edit Surfaces**: Antes de lanzar un worker dinámico, verificá `(role, task-fingerprint)` para nunca duplicar invocaciones en el mismo turno. Inyectá obligatoriamente:

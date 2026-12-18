@@ -82,7 +82,7 @@ Pre-submission privacy review is mandatory. Scan every issue body immediately be
 | Category | Replace with | Example (before → after) |
 |----------|---------------|---------------------------|
 | Private project names | `<project-name>` | `my-private-project-b` → `<project-name>` |
-| Usernames | `<user>` | `C:\Users\my-real-username\go\bin` → `C:\Users\<user>\go\bin` |
+| Usernames | `<user>` | `C:\Users\<real-username>\go\bin` → `C:\Users\<user>\go\bin` |
 | Hostnames | `<hostname>` | `devbox-macbook.local` → `<hostname>` |
 | Home paths | `/home/<user>` or `C:\Users\<user>` | (covered above) |
 | API keys, tokens, passwords | `<token>` / `<password>` | `ghp_abc123...` → `<token>` |

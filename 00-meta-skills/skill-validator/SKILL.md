@@ -52,8 +52,11 @@ node ./00-meta-skills/skill-validator/scripts/validate-skills.mjs
 # Validate specific folder
 node ./00-meta-skills/skill-validator/scripts/validate-skills.mjs ./01-planning-process
 
-# Multi-harness compatibility + NVIDIA SkillEvaluator Tier-1 Quality Score (0-100, >= 70 threshold)
-node ./00-meta-skills/skill-validator/scripts/validate-skills.mjs --strict --harness-check --quality-score
+# Multi-harness compatibility + static lint/structure score (0-100, non-empirical) + prompt audit
+node ./00-meta-skills/skill-validator/scripts/validate-skills.mjs --strict --harness-check --lint-score --prompt-audit
+
+# Verbose output (show all passing files and info advisories)
+node ./00-meta-skills/skill-validator/scripts/validate-skills.mjs --verbose
 
 # JSON output (for CI)
 node ./00-meta-skills/skill-validator/scripts/validate-skills.mjs --json

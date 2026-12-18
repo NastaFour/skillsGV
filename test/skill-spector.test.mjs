@@ -112,4 +112,5 @@ metadata:
   const failReport = scanSkillSpector(root);
   assert.equal(failReport.findings.length, 1);
   assert.equal(failReport.suppressedCount, 0);
+  assert.ok(typeof failReport.findings[0].remediation === "string" && failReport.findings[0].remediation.length > 5);
 });

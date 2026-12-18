@@ -211,7 +211,7 @@ export function runTier2Audit(targetPath, { threshold = 0.72 } = {}) {
 function printHelp() {
   console.log(`Usage: node audit-tier2-overlap.mjs [targetPath] [--json] [--threshold 0.72] [--strict] [--help]
 
-NVIDIA Tier-2 Semantic Deduplication & SkillsBench Conciseness Auditor.`);
+Tier-2 Semantic Deduplication & Conciseness Auditor.`);
 }
 
 const samePath = (a, b) =>
@@ -255,7 +255,7 @@ if (isCliEntry) {
   if (jsonOut) {
     console.log(JSON.stringify({ ...report, pass: !failed }, null, 2));
   } else {
-    console.log(`\n🧬 NVIDIA Tier-2 Semantic Overlap & Conciseness Audit (${report.activeSkillsAnalyzed} active skills, threshold=${report.threshold})\n`);
+    console.log(`\n🧬 Tier-2 Semantic Overlap & Conciseness Audit (${report.activeSkillsAnalyzed} active skills, threshold=${report.threshold})\n`);
     if (report.overlapPairs.length === 0) {
       console.log("  ✅ 0 high-similarity overlap pairs");
     } else {
