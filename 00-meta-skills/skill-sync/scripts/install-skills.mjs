@@ -63,6 +63,7 @@ let doRollback = false;
 let noKernel = false;
 let emitHarness = false;
 let verbose = false;
+let modelTier = "frontier";
 let skipDeprecated = true;
 let pruneDeprecated = true;
 let selectedTier = "core";
@@ -93,7 +94,14 @@ for (let i = 0; i < args.length; i++) {
   else if (a === "--no-kernel") noKernel = true;
   else if (a === "--emit-harness-config") emitHarness = true;
   else if (a === "--verbose" || a === "-v") verbose = true;
-  else if (a === "--include-deprecated") skipDeprecated = false;
+  else if (a === "--model-tier") {
+    const val = args[++i]?.toLowerCase();
+    if (!["frontier", "small"].includes(val)) {
+      console.error(`Invalid --model-tier: ${val}. Must be one of: frontier, small`);
+      process.exit(2);
+    }
+    modelTier = val;
+  } else if (a === "--include-deprecated") skipDeprecated = false;
   else if (a === "--skip-deprecated") skipDeprecated = true;
   else if (a === "--prune-deprecated") pruneDeprecated = true;
   else if (a === "--keep-deprecated") pruneDeprecated = false;
@@ -244,6 +252,9 @@ Options:
                         on project installs.
   --emit-harness-config Opt-in: merge universal destructive deny rules into
                         .claude/settings.local.json (project + claude-code only).
+  --model-tier <name>  Kernel preset: frontier or small (default: frontier)
+                        frontier: concise invariants, evidence-gated [Beyond-Baseline]
+                        small: explicit checklists, <=3 skills/turn, strict floor (no overrides)
   --verbose, -v        Print per-file details during --dry-run.
   --include-deprecated Include deprecated skills (default: skip deprecated skills)
   --skip-deprecated    Skip deprecated skills during installation (default)
@@ -1032,13 +1043,14 @@ function injectActivationLayer({ target, filtered, home, nextGen, dryRun }) {
       root: target,
       agentIds: filtered.map((a) => a.id),
       variant,
+      modelTier,
       catalogRoot: CATALOG_ROOT,
       dryRun,
       backupFn,
     });
     const giResult = guardGitignore({ root: target, skillDirs, dryRun });
-    const kernelRecord = dryRun ? null : summarizeKernel(variant, injectResults, giResult);
-    console.log(`\n🧠 Activation kernel (${variant})${dryRun ? " — dry-run preview" : " →"}`);
+    const kernelRecord = dryRun ? null : summarizeKernel(variant, injectResults, giResult, modelTier);
+    console.log(`\n🧠 Activation kernel (${variant}, model-tier: ${modelTier})${dryRun ? " — dry-run preview" : " →"}`);
     for (const r of injectResults) {
       const icon =
         r.status === "injected" || r.status === "create" ? "✨" : r.status === "updated" || r.status === "update" ? "♻️" : r.status === "error" ? "❌" : "✔️";

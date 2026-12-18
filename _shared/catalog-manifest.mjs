@@ -60,9 +60,9 @@ export const isExcludedDirName = (name) =>
 const INDEX_TABLE_HEADER = /^\|\s*Skill\s*\|\s*Path\s*\|\s*$/;
 const SKILLS_ROW = /^\|\s*([a-z0-9-]+)\s*\|\s*\[([^\]]+)\]\(([^)]+)\)\s*(.*?)\s*\|\s*$/;
 const SECTION_HEADING = /^## (.+?)\s*$/;
-const AGENTS_TABLE_HEADER = /^\|\s*Categoría\s*\|\s*Path\s*\|\s*Skills\s*\|\s*$/;
+const AGENTS_TABLE_HEADER = /^\|\s*(?:Categoría|Category)\s*\|\s*Path\s*\|\s*Skills\s*\|\s*$/;
 const AGENTS_ROW = /^\|\s*(.+?)\s*\|\s*`([a-z0-9-]+)\/`\s*\|\s*(.*?)\s*\|\s*$/;
-const COUNT_PROSE = /Catálogo de \*\*(\d+) skills\*\*/;
+const COUNT_PROSE = /(?:Catálogo de|Catalog of) \*\*(\d+) skills\*\*/;
 
 const toPosix = (p) => p.replace(/\\/g, "/");
 

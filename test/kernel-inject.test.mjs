@@ -62,7 +62,7 @@ test("injectKernel creates missing channel files and is idempotent", () => {
   assert.equal(first.find((r) => r.file === "AGENTS.md").status, "injected");
   const agentsMd = readFileSync(join(root, "AGENTS.md"), "utf8");
   assert.ok(agentsMd.includes(KERNEL_START) && agentsMd.includes(KERNEL_END));
-  assert.ok(agentsMd.includes("kernel de arranque") && agentsMd.includes("Gentle-AI 5.0.0"));
+  assert.ok(agentsMd.includes("Bootstrap Kernel") && agentsMd.includes("Gentle-AI 5.3.0"));
 
   const second = injectKernel(opts);
   assert.equal(second.find((r) => r.file === "AGENTS.md").status, "unchanged");
@@ -91,7 +91,7 @@ test("injectKernel replaces a stale block instead of duplicating it", () => {
   injectKernel({ root, agentIds: ["antigravity"], variant: "minimal", catalogRoot: CATALOG_ROOT });
   const after = readFileSync(join(root, "GEMINI.md"), "utf8");
   assert.equal(after.indexOf(KERNEL_START), after.lastIndexOf(KERNEL_START));
-  assert.ok(after.includes("modo gentle-ai") && after.includes("Gentle-AI 5.0.0"));
+  assert.ok(after.includes("Skill Catalog Overlay") && after.includes("Gentle-AI 5.3.0"));
   assert.ok(after.includes("# Previo"));
 
   rmSync(root, { recursive: true, force: true });
@@ -115,13 +115,30 @@ test("removeKernel strips the block exactly and retains user-edited blocks", () 
 
   // user edits INSIDE the block (marker line touched): retained, reported, never reverted
   injectKernel({ root, agentIds: ["opencode"], variant: "full", catalogRoot: CATALOG_ROOT });
-  writeFileSync(join(root, "AGENTS.md"), readFileSync(join(root, "AGENTS.md"), "utf8").replace("kernel de arranque", "kernel EDITADO"), "utf8");
+  writeFileSync(join(root, "AGENTS.md"), readFileSync(join(root, "AGENTS.md"), "utf8").replace("Bootstrap Kernel", "EDITED Kernel"), "utf8");
   const stats2 = removeKernel(root, rec);
   assert.equal(stats2.removed, 0);
   assert.equal(stats2.retained.length, 1);
   assert.ok(readFileSync(join(root, "AGENTS.md"), "utf8").includes(KERNEL_START));
 
   rmSync(root, { recursive: true, force: true });
+});
+
+test("injectKernel supports --model-tier small for both full and minimal variants", () => {
+  const rootFull = tmpRoot();
+  injectKernel({ root: rootFull, agentIds: ["opencode"], variant: "full", modelTier: "small", catalogRoot: CATALOG_ROOT });
+  const fullSmall = readFileSync(join(rootFull, "AGENTS.md"), "utf8");
+  assert.ok(fullSmall.includes("Small-Model Strict-Floor Kernel"));
+  assert.ok(fullSmall.includes("Gentle-AI 5.3.0"));
+  assert.ok(fullSmall.includes("<= 3 Skills Per Turn"));
+  rmSync(rootFull, { recursive: true, force: true });
+
+  const rootMin = tmpRoot();
+  injectKernel({ root: rootMin, agentIds: ["opencode"], variant: "minimal", modelTier: "small", catalogRoot: CATALOG_ROOT });
+  const minSmall = readFileSync(join(rootMin, "AGENTS.md"), "utf8");
+  assert.ok(minSmall.includes("Skill Catalog Overlay"));
+  assert.ok(minSmall.includes("Small-Model Guardrail (`--model-tier small`)"));
+  rmSync(rootMin, { recursive: true, force: true });
 });
 
 test("guardGitignore creates, refreshes and unguards cleanly", () => {

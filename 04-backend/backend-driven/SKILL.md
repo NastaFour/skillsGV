@@ -17,13 +17,13 @@ Enforces secure, schema-validated, bounded backend engineering across **3 non-bl
 
 ## 🚦 Execution Topology & Fast-Path
 
-- **Small Change (`< 50` backend lines, single module/endpoint)**: Emit a 1-line `Backend Read`, edit inline following RED -> GREEN TDD, run focused tests + `verify-backend-gates.mjs`.
-- **Large / High-Risk Change (auth, schema migrations, public contracts, concurrency)**: Track in `odd/tasks/<feature>.md` + Engram mirror, emit full 3-line `Backend Read`, slice work units (`~400` lines), and pass independent high-risk verification.
+- **Small Change (`< 50` backend lines, single module/endpoint)**: Edit inline following RED -> GREEN TDD, run focused tests + `verify-backend-gates.mjs` (`Backend Read` is optional on frontier reasoning models).
+- **Large / High-Risk Change (auth, schema migrations, public contracts, concurrency)**: Track in `odd/tasks/<feature>.md` (+ Engram mirror when available), record contract notes (`Runtime & Boundary`, `Schema & Validation`, `Data & Bounds`), slice work units (`~400` lines), and run deterministic gates + at most 1 blind critic on High-Risk items.
 
 ## 🔄 The 3-Phase Backend Engine
 
-### Phase 1 — `Backend Read` & Contract First (before first write)
-Emit before touching backend code:
+### Phase 1 — Contract First (`Backend Read`, optional chat output on frontier models)
+Confirm before touching backend code (write into `odd/tasks/<feature>.md` on Large work; keep concise/internal on frontier models):
 - **Runtime & Boundary**: Target framework, transport, entrypoints, and environment/secret boundaries (zero hardcoded fallbacks).
 - **Schema & Validation**: Request/payload schema validator (`zod`, `valibot`, `pydantic`, SQL constraints) at every trust boundary + typed error envelopes.
 - **Data & Bounds**: Parameterized queries only, bounded pagination (`take`/`limit`), idempotency/locking on mutations, and explicit timeouts on I/O.

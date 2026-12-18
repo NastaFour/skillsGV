@@ -163,16 +163,27 @@ export function extractBlock(content) {
   return content.slice(i, j + KERNEL_END.length);
 }
 
-function templateBlock(catalogRoot, variant) {
-  const name = variant === "minimal" ? "bootstrap-kernel-minimal.md" : "bootstrap-kernel-full.md";
+function templateBlock(catalogRoot, variant, modelTier = "frontier") {
+  const isSmall = modelTier === "small";
+  let name = variant === "minimal" ? "bootstrap-kernel-minimal.md" : "bootstrap-kernel-full.md";
+  if (variant === "full" && isSmall) {
+    name = "bootstrap-kernel-small.md";
+  }
   const tpl = readFileSync(join(catalogRoot, "_shared", name), "utf8");
-  const block = extractBlock(tpl);
+  let block = extractBlock(tpl);
   if (!block) {
     throw new Error(`kernel template ${name} is missing ${KERNEL_START}/${KERNEL_END} markers`);
   }
+  block = toLf(block).replace(/\n+$/, "");
+  if (variant === "minimal" && isSmall) {
+    const guardrail = [
+      "- **Small-Model Guardrail (`--model-tier small`)**: Load `<= 3` skills/turn, follow explicit step checklists + deterministic CLI gates, and hold the floor strictly (zero `[Beyond-Baseline]` overrides).",
+    ].join("\n");
+    block = block.replace(`\n${KERNEL_END}`, `\n${guardrail}\n${KERNEL_END}`);
+  }
   // Marker-bounded, trailing-newline-free: extractBlock() slices exactly to
   // KERNEL_END, so the recorded blockSha256 and any current block compare equal.
-  return toLf(block).replace(/\n+$/, "");
+  return block;
 }
 
 /** True when the file cannot be safely round-tripped as utf8 text (UTF-16 BOM, NUL bytes). */
@@ -216,8 +227,8 @@ function stripBlockOnce(content) {
  * the manifest lifecycle stays symmetric. Per-channel failures are captured as
  * { status: "error" } instead of aborting the whole install.
  */
-export function injectKernel({ root, agentIds, variant, catalogRoot, dryRun = false, backupFn = null, warnFn = console.warn }) {
-  const blockLf = templateBlock(catalogRoot, variant);
+export function injectKernel({ root, agentIds, variant, modelTier = "frontier", catalogRoot, dryRun = false, backupFn = null, warnFn = console.warn }) {
+  const blockLf = templateBlock(catalogRoot, variant, modelTier);
   const blockSha256 = sha256(blockLf);
   const results = [];
   const hasAntigravity = Array.isArray(agentIds) && agentIds.includes("antigravity");
@@ -284,9 +295,10 @@ export function injectKernel({ root, agentIds, variant, catalogRoot, dryRun = fa
 }
 
 /** Manifest record for the kernel + gitignore guard of one generation (all channels). */
-export function summarizeKernel(variant, injectResults, gitignoreResult) {
+export function summarizeKernel(variant, injectResults, gitignoreResult, modelTier = "frontier") {
   return {
     variant,
+    modelTier,
     ts: new Date().toISOString(),
     files: injectResults
       .filter((r) => ["injected", "updated", "unchanged"].includes(r.status))

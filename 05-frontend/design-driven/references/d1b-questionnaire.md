@@ -1,74 +1,60 @@
-# Fase D1b v4 — Creative Pitch en 1 Mensaje, Matriz de Dominio y Chasis Arquetípicos
+# Phase D1b — Compact 3-Option Quick Pitch & Archetypal Chassis
 
-Este protocolo reemplaza la entrevista abierta genérica por una **propuesta proactiva en 1 solo mensaje** (cumpliendo la regla ODD de 1 turno de pregunta) para erradicar tanto el *AI-slop* plano/genérico ("simplecito") como la sobrecarga de circos 3D donde destruyen la usabilidad.
+Replaces long design questionnaires with a **single compact 3-option pitch** (`Reply 1, 2, or 3 — or add overrides`) so users decide in seconds while preventing generic AI-slop templates.
 
 ---
 
-## 🧭 Matriz de Elegibilidad por Dominio (Domain Guardrails)
+## Domain Eligibility Matrix
 
-Antes de redactar las 3 opciones del **Creative Pitch**, clasificá el producto en esta matriz:
+Classify the product before drafting the 3 options:
 
-| Dominio / Superficie | Opción 1 (Editorial) | Opción 2 (Cinética / Interactiva) | Opción 3 (Propuesta Audaz — Elegibilidad) |
+| Domain / Surface | Option 1 (Editorial) | Option 2 (Interactive Kinetic) | Option 3 (Bold Eligible Direction) |
 |---|---|---|---|
-| **Brand, Estudio, Portfolio, Producto Launch, Arte/Media, Academia/Evento** | Crisp Editorial (`Gallery` / `Monograph`) | Interactive Kinetic (`motion-gsap` + selector/ruleta/agenda viva o micro-interacción firma) | **Immersive 2D/3D/Shader** (`scroll-world-storytelling`, `three-js-web`, `shader-dev`, Astro `client:visible`, `Rule of One` + `reduced-motion`) |
-| **SaaS Dashboard, Admin/CRUD, Docs Técnicas, Formularios/Checkout, Lead-Gen Local** | Crisp Editorial (`Precision` / `System Native`) | Functional Micro-Kinetic (`emil-kowalski` + `micro-interactions` + vista interactiva útil) | **Data-Dense Precision o Storytelling SVG Editorial** (`refactoring-ui` / `frontend-slides-deck` diagramas SVG — **PROHIBIDO 3D/Shaders decorativos por defecto**) |
+| **Brand, Studio, Portfolio, Product Launch, Media, Events** | Crisp Editorial (`Gallery` / `Monograph`) | Interactive Kinetic (`motion-gsap` or signature interaction) | **Immersive 2D/3D/Shader** (`scroll-world-storytelling`, `three-js-web`, `shader-dev`, `prefers-reduced-motion`) |
+| **SaaS Dashboard, Admin/CRUD, Technical Docs, Forms/Checkout** | Crisp Editorial (`Precision` / `System Native`) | Functional Micro-Kinetic (`emil-kowalski` + `micro-interactions`) | **Data-Dense Precision or Editorial SVG** (`refactoring-ui` / `frontend-slides-deck` — avoid decorative 3D/shaders) |
 
 ---
 
-## 🗣️ Modo Predeterminado (Greenfield Interactivo): Creative Pitch + Preguntas D1b en 1 Mensaje
+## Default Interactive Prompt (Greenfield UI)
 
-Enviá **1 único mensaje conciso** que combine **los 3 conceptos proactivos diseñados para ESE negocio** + **las 5 preguntas clave del cuestionario D1b** (para que el usuario pueda elegir un concepto rápido y/o afinar cualquiera de las 5 dimensiones antes de generar `DESIGN_SYSTEM.md`), y **frená hasta recibir respuesta**:
+Send **one concise message** proposing 3 concrete directions tailored to the user's product, with sensible defaults for color mode, typography, and model, then wait for a reply:
 
 ```markdown
-Para que esta interfaz salga única y con impacto real (sin plantillas genéricas), armé **3 conceptos iniciales** y las **5 preguntas D1b** para definir tu `DESIGN_SYSTEM.md`:
+I prepared 3 visual directions for this interface (defaults: accessible contrast, clean type pairing, current model):
 
-### A. 3 Conceptos Propuestos (Creative Pitch)
-1. **Crisp Editorial ([Chasis])** — [Paleta luz/acento + par tipográfico]. *Pieza firma*: [detalle tipográfico/espacial sin JS pesado]. *(Skills Phase 2: `tailwind-4`, `micro-interactions`, `modern-web-guidance`)*
-2. **Interactive Kinetic ([Chasis])** — [Paleta luz/acento + ritmo]. *Pieza firma*: [elemento interactivo útil pensado para el usuario — ej. ruleta de estilos, comparador vivo o timeline con ScrollTrigger]. *(Skills Phase 2: `emil-kowalski`, `motion-gsap`, `micro-interactions`)*
-3. **[Immersive Stage / Editorial SVG según Dominio] ([Chasis H])** — [Inversión lateral de cliché]. *Pieza firma `[Beyond-Baseline]`*: [escena 3D/shader acotada en zona focal o diagrama SVG arquitectónico]. *(Skills Phase 2: [`scroll-world-storytelling` / `three-js-web` / `shader-dev` | `frontend-slides-deck`])*
+1. **Crisp Editorial ([Chassis])** — [Light/accent palette + type pairing]. Signature: [spatial/typographic focal detail].
+2. **Interactive Kinetic ([Chassis])** — [Palette + motion rhythm]. Signature: [useful interactive centerpiece].
+3. **[Immersive Stage / Editorial SVG] ([Chassis H])** — [Lateral inversion of industry cliché]. Signature: [bounded focal zone].
 
-> 👉 **Respuesta rápida**: Respondé solo **`1`**, **`2`** o **`3`** para avanzar directo con ese concepto completo, o contestá/ajustá cualquiera de las **5 preguntas D1b** abajo para personalizarlo:
-
-### B. 5 Preguntas D1b (para afinar tu sistema visual a medida)
-1. **Personalidad y Anti-Referencia**: ¿Qué 3 palabras describen la esencia de tu marca y a qué tipo de web genérica NO querés que se parezca jamás?
-2. **Estructura y Espacio (Chasis A–H)**: ¿Preferís un diseño editorial amplio con mucho aire (`Gallery`/`Monograph`), un panel compacto de alta precisión (`Precision`/`Spec-Sheet`) o un layout experimental a medida (`Bespoke H`)?
-3. **Tema de Luz y Color Principal**: ¿Arrancamos en modo claro cálido, modo oscuro profundo o ambos, y qué color de acento querés para guiar las acciones clave?
-4. **Personalidad Tipográfica**: ¿Títulos con carácter editorial (Serif de alto contraste), limpieza moderna (Sans geométrica) o estética técnica con números alineados para métricas y tablas?
-5. **Interacción Firma y Modelo Constructor**: ¿Qué elemento interactivo memorable querés en la sección principal y querés usar algún modelo específico de tu API key para construirlo `[opcional · default: modelo actual]`?
+Reply **`1`**, **`2`**, or **`3`** — or add overrides (brand words, light/dark, accent color, typography, or builder model).
 ```
 
-- **One-Shot (`"one-shot"` / `"sin preguntas"` / `"sorprendeme"` / Swarms)**: elegí automáticamente la Opción 2 o 3 habilitada por la Matriz de Dominio, respondé la síntesis D1b y escribí `DESIGN_SYSTEM.md` completo antes de codificar.
-- **Texturizado & Detalle Bajo Demanda**: la primera pasada prioriza media real verificada, jerarquía tipográfica, geometría DOM limpia y micro-interacciones táctiles; reservá texturas procedurales pesadas, emblemas multi-capa o efectos de post-procesado para referencias visuales provistas en Fase 1 o pedido explícito del usuario.
+- **One-Shot (`"one-shot"` / `"no questions"` / swarms)**: Auto-select Option 2 or 3 allowed by the Domain Eligibility Matrix, record the synthesis inside `DESIGN_SYSTEM.md`, and proceed directly to build.
 
 ---
 
-## ⚡ Modo One-Shot Compacto (`D1b Synthesis`)
+## Optional Deep Customization (Only When Requested)
 
-```markdown
-### 🧠 D1b One-Shot Creative Synthesis
-1. **Esencia y Anti-Referencia**: [3 adjetivos] | Jamás parecerse a: [Cliché de la industria a evitar]
-2. **Inversión Lateral (Think Outside the Box)**: [Cliché dominante] -> Invertido en: [Metáfora única]
-3. **Chasis y Diales**: [Arquetipo A-H] (`DESIGN_VARIANCE: X, MOTION_INTENSITY: Y, VISUAL_DENSITY: Z`)
-4. **Arquitectura de Color (OKLCH)**: `--surface-base`, `--surface-raised`, `--text-primary`, `--accent-primary`, `--border-subtle`
-5. **Sistema Tipográfico**: `--font-display`, `--font-sans`, `--font-mono` (`tabular-nums` solo en métricas/código)
-6. **Física Espacial (3 Reglas Mecánicas)**: [Grid/proporción] · [Superficie/radios/elevación] · [Respiro/espacio negativo]
-7. **Coreografía & Rule of One**: [Curva/spring + zona focal única + 80% canvas calmo + `prefers-reduced-motion`]
-8. **Firma de Oficio (`[Beyond-Baseline]`)**: [El detalle bespoke que define esta interfaz]
-```
+Ask or capture these only if the user asks to customize beyond the 3-option pitch:
+1. **Personality & Anti-Reference**: 3 brand adjectives and 1 generic style to avoid.
+2. **Chassis (`A-H`) & Dials**: `[V, M, D]` = `[DESIGN_VARIANCE, MOTION_INTENSITY, VISUAL_DENSITY]` (`1-10`).
+3. **Color Mode & Accent**: Warm light, deep dark, or dual theme + OKLCH accent.
+4. **Typography**: High-contrast editorial serif, geometric sans, or technical mono (`tabular-nums`).
+5. **Model Override**: Optional `--frontend <model>` override (default: current model).
 
 ---
 
-## 🧬 Las 3 Reglas Generativas Mecánicas por Chasis
+## The 3 Mechanical Laws per Archetypal Chassis
 
-Todo `DESIGN_SYSTEM.md` asienta las 3 leyes mecánicas del chasis elegido. **Regla transversal**: *"cero cards genéricas"* significa **espacio negativo, escala tipográfica y contraste tonal**, jamás reemplazar tarjetas por cientos de cajitas `0–2px` con borde `1px`.
+Every `DESIGN_SYSTEM.md` records the 3 laws of its chosen chassis (remember: avoid replacing generic cards with `0-2px` wireframe box-walls):
 
-| Chasis | Regla 1 (Layout / Grilla) | Regla 2 (Superficie / Radios / Bordes) | Regla 3 (Tipografía / Interacción) |
+| Chassis | Law 1 (Layout / Grid) | Law 2 (Surface / Radii / Borders) | Law 3 (Typography / Interaction) |
 |---|---|---|---|
-| **A. Monograph** | Grilla asimétrica 1:3 con índice sticky | Divisores estructurales `1px` solo entre secciones; cero cajitas alrededor de links | Contraste Serif/Sans + notas marginales limpias |
-| **B. Spec-Sheet** | Matriz densa de 12 columnas compactas | Celdas con borde compartido (`0–4px`), sin sombras pesadas | `font-variant-numeric: tabular-nums` obligatorio |
-| **C. Gallery** | Lienzo vacío `>= 45%` del viewport | Cero bordes divisores innecesarios; separación por espacio negativo | Escala bipolar (`clamp(2.75rem, 6vw, 5.5rem)` vs `0.75rem`) |
-| **D. Kinetic** | Viewport fijo `100dvh` con lienzo central | Paneles HUD flotantes (`backdrop-filter` con `@supports` fallback) | Transiciones físicas por resorte + atajos directos |
-| **E. Precision** | Jerarquía de paneles colapsables y listas densas | Micro-radios `6px-8px`, bordes de luminancia sutil `1px` | Navegación `Cmd+K` y estados hover instantáneos (`<120ms`) |
-| **F. Humanist** | Flujo de lectura centrado (`60-70ch`) y grillas amables | Superficies cálidas en capas suaves, radios `10px-16px`, elevación sutil | Micro-copy empático y transiciones suaves |
-| **G. System Native** | Layouts estándar de alta claridad y predecibilidad | Tokens semánticos puros sobre primitivas accesibles (Radix/Shadcn) | Foco en velocidad de tarea y consistencia |
-| **H. Bespoke (Out of the Box)** | **Definida por inversión lateral del cliché** | **Radios, elevación y materialidad acordes a la metáfora (nunca 0–2px por reflejo)** | **Definida por la firma interactiva `[Beyond-Baseline]`** |
+| **A. Monograph** `[7,2,8]` | Asymmetric 1:3 grid with sticky index | `1px` structural dividers between sections only | Serif/Sans contrast + clean margin notes |
+| **B. Spec-Sheet** `[3,1,9]` | Dense 12-column compact matrix | Shared subtle borders (`0-4px`), no heavy shadows | `font-variant-numeric: tabular-nums` on metrics |
+| **C. Gallery** `[9,4,2]` | `>= 45%` open negative space | Separate via whitespace, minimal borders | Bipolar scale (`clamp(2.75rem, 6vw, 5.5rem)` vs `0.75rem`) |
+| **D. Kinetic** `[4,8,7]` | `100dvh` stage with focal canvas | Floating panels (`backdrop-filter` with `@supports` fallback) | Spring transitions + keyboard shortcuts |
+| **E. Precision** `[4,5,7]` | Collapsible panels and dense lists | `6-8px` micro-radii, subtle `1px` luminance borders | `Cmd+K` navigation + instant hover (`<120ms`) |
+| **F. Humanist** `[5,4,5]` | Centered reading flow (`60-70ch`) | Warm layered surfaces, `10-16px` radii, soft elevation | Clear copy + gentle transitions |
+| **G. System Native** `[3,2,7]` | Predictable standard layouts | Semantic tokens on accessible primitives (Radix/Shadcn) | Task speed and consistency |
+| **H. Bespoke** | Lateral inversion of domain cliché | Materiality matching the metaphor (never default `0-2px`) | Bounded focal signature (`Rule of One`) |
