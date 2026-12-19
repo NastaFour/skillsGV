@@ -6,6 +6,7 @@ compatibility: "Compatible with Claude Code, OpenCode, Cursor, Copilot, Codex, A
 allowed-tools: Bash(node:*,pnpm:*,git:*) Read Write
 allows-script-exec: "verify-frontend-gates.mjs spawns sibling skill audit scripts via node:child_process"
 metadata:
+  tier: "core"
   trigger: ["design-driven", "design driven", "DESIGN_SYSTEM.md", "design system", "ui mockup", "ux validation", "color palette", "stitch", "d1b", "think outside the box", "verify-frontend-gates", "frontend studio"]
   scope: [global, project]
   version: "4.0.0"
@@ -24,7 +25,7 @@ Enforces intentional, anti-slop UI across **2 execution tiers** and **3 non-bloc
 
 ## Hard Invariants vs Creative Upper-Bound (`Floor, Not Ceiling`)
 
-- **Floor**: (1) Record the `Design Read` inside `DESIGN_SYSTEM.md` (not as mandatory chat spam on frontier models); (2) Real domain data + full states (`hover`, `focus-visible`, `active`, `disabled`, `loading`, `error`); (3) Semantic OKLCH tokens (`--surface-*`, `--text-*`, `--accent-*`, `--border-*`); (4) WCAG 2.2 AA, `prefers-reduced-motion`, zero `0–2px` wireframe box-walls and zero `" / "` clutter.
+- **Floor**: (1) Record the `Design Read` inside `DESIGN_SYSTEM.md` (not as mandatory chat spam on frontier models); (2) Real domain data + full states (`hover`, `focus-visible`, `active`, `disabled`, `loading`, `error`); (3) Semantic OKLCH tokens with **1:1 name parity** between `DESIGN_SYSTEM.md` and CSS custom properties (`--surface-*`, `--text-*`, `--accent-*`, `--border-*`); (4) WCAG 2.2 AA, `prefers-reduced-motion`, zero `0–2px` wireframe box-walls and zero `" / "` clutter.
 - **Ceiling (`[Beyond-Baseline]`, frontier models only)**: Archetypes `A–G` are launchpads; **Archetype H (`Bespoke`)** unlocks bold lateral aesthetics governed by the **`Rule of One` (`Craft Budget`)**: 1 high-craft focal zone, 80% calm readable canvas. `[Beyond-Baseline]` claims must be backed by passing verification or measured polish; small models stick to the strict floor.
 - **On-Demand Detail / Reference Fidelity**: Default Phase 2 builds prioritize clean verified real media (`naturalWidth > 0`), DOM geometry, typography hierarchy, and tactile micro-interactions; heavy procedural texturing, bespoke multi-part vector emblems, and shader post-processing remain **opt-in** when explicitly requested or anchored to a user-supplied reference image extracted in Phase 1.
 
@@ -32,8 +33,8 @@ Enforces intentional, anti-slop UI across **2 execution tiers** and **3 non-bloc
 
 Divide work across **phase-scoped subagents** (`<= 5` skills per subagent context; spawn parallel/staged subagent slices `2A`+`2B` or `3A`+`3B` when a build spans multiple domains so **100% of relevant catalog skills get used without overloading any single agent**):
 
-1. **Phase 1 — Quick 3-Option Pitch & `DESIGN_SYSTEM.md` (Orchestrator + Optional Discovery Subagent)**:
-   - Run the **compact 3-option quick pitch** ([`references/d1b-questionnaire.md`](references/d1b-questionnaire.md)) gated by the **Domain Eligibility Matrix** (`Reply 1, 2, or 3 — or add overrides`).
+1. **Phase 1 — Product Spec + 3-Option Visual Pitch & `DESIGN_SYSTEM.md` (Orchestrator + Optional Discovery Subagent)**:
+   - Run the **compact 1-message Product Spec + 3-option visual pitch** ([`references/d1b-questionnaire.md`](references/d1b-questionnaire.md)) gated by the **Domain Eligibility Matrix** — ask only missing software/product scope details first, then let the user reply `1`, `2`, or `3` (zero internal skill/chassis names in client-facing text).
    - **Phase 1 Skills (DNA, Tokens, Copy, CRO & Assets — load or delegate before freezing `DESIGN_SYSTEM.md`)**:
      - *Reference & DNA Extraction*: `hallmark-design-study`, `component-scrapper-mcp`, `figma-mcp`, `figma-implement`, `open-design`
      - *Tokens & Brand*: `design-system-tokens`, `oklch-theme-injector`, `brand-guidelines`
@@ -56,7 +57,7 @@ Divide work across **phase-scoped subagents** (`<= 5` skills per subagent contex
    - **Prohibition**: Audit/critique skills (`taste-skill`, `impeccable`, `web-design-guidelines`, `ai-design-check-stageshow`, `refactoring-ui`, `interface-design`, `ux-auditor-agent`) are **FORBIDDEN** during Phase 2 (`skill-router.mjs --phase 2a|2b` strips them deterministically).
 
 3. **Phase 3 — Deterministic Geometry First + At Most 1 Blind Critic (`frontend-critic`)**:
-   - **Layer 0 (`0` LLM tokens — ALL edits)**: Run `node 05-frontend/design-driven/scripts/verify-frontend-gates.mjs --srcDir src --webDir .` (add `--live <url>` on live/greenfield/major builds to chain `ui-diff`, `legacy-scan`, `token-audit`, `check-interactions`, `motion-accessibility`, `build-config-validator`, and `check-offline-sync` / `check-deep-links` on mobile). Short-circuit back to builder on geometry failures.
+   - **Layer 0 (`0` LLM tokens — ALL edits)**: Run `node <skills-dir>/design-driven/scripts/verify-frontend-gates.mjs --srcDir src --webDir .` (e.g. `.claude/skills/design-driven/scripts/verify-frontend-gates.mjs` in installed projects, or `05-frontend/design-driven/scripts/verify-frontend-gates.mjs` in the catalog repo). Add `--live <url>` on live/greenfield/major builds to chain `ui-diff`, `legacy-scan`, `token-audit`, `check-interactions`, `motion-accessibility`, `build-config-validator`, and `check-offline-sync` / `check-deep-links` on mobile. Short-circuit back to builder on geometry failures.
    - **Optional Live Browser Check (`chrome-devtools-mcp`)**: When `chrome-devtools-mcp` is available in the host runtime, use it to inspect live DOM geometry, console errors, network failures, and layout shifts directly; gracefully fall back to Layer 0 / Playwright when unavailable.
    - **Layer 1 (Strictly Read-Only Blind `frontend-critic` — 1 critic max on major/High-Risk builds)**:
      - **Critic `3A` (Visual Craft, Dials, Hierarchy & Anti-Slop)**: `impeccable`, `taste-skill`, `refactoring-ui`, `interface-design`, `ai-design-check-stageshow`

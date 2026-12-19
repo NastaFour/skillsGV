@@ -368,6 +368,18 @@ for (const s of index) {
       matchedTriggers.push(tLower);
     }
   }
+  // Direct skill-name match boost (hyphenated names only e.g. "tailwind-4" or "emil kowalski")
+  // Never boost common single-word skill names like "implement", "research", or "teach".
+  const nameRaw = normalizeText(s.name).trim();
+  const nameSpaced = nameRaw.replace(/-/g, " ");
+  if (
+    nameRaw.includes("-") &&
+    (buildWordBoundaryRegex(nameRaw).test(qLower) || buildWordBoundaryRegex(nameSpaced).test(qLower))
+  ) {
+    triggerScore += 2.0;
+    exactHit = true;
+    if (!matchedTriggers.includes(nameRaw)) matchedTriggers.push(nameRaw);
+  }
   // Description keyword overlap (subordinate — caps confidence <1.0)
   const descLower = normalizeText(s.desc);
   const queryNouns = qLower
@@ -543,10 +555,18 @@ if (isBackendTask && validSkillNames.has("backend-driven")) {
   }
 }
 
+const REVIEW_INTENT_RE = /\b(audit|review|critique|revis[ae]|evalua|slop|deslop|check|wcag|a11y|accesibilidad)\b/i;
+const suppressWeakCritics = isUiTask && !requestedPhase && !REVIEW_INTENT_RE.test(qLower);
+const scoreByName = new Map(scored.map((entry) => [entry.name, entry]));
 const baseSlice = distinctExact.length >= 4 ? Math.min(distinctExact.length - 1, 4) : 2;
 const secondarySliceCount = (isUiTask || isBackendTask) ? Math.max(baseSlice, 3) : baseSlice;
 let tier1toLoad = [...new Set(primary ? [primary, ...secondary.slice(0, secondarySliceCount)] : secondary.slice(0, (isUiTask || isBackendTask) ? 4 : 3))]
   .filter((name) => !TIER0_SKILLS.has(name))
+  .filter((name) => {
+    if (!suppressWeakCritics) return true;
+    if (!PHASE3_CRITIC_ONLY_SKILLS.has(name)) return true;
+    return (scoreByName.get(name)?.triggerScore || 0) >= 1;
+  })
   .slice(0, 5);
 if (isUiTask && validSkillNames.has("design-driven") && !tier1toLoad.includes("design-driven")) {
   if (tier1toLoad.length < 5) tier1toLoad.push("design-driven");

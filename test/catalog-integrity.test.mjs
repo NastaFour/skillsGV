@@ -114,7 +114,7 @@ test('all skills in catalog.json have a valid tier (core | extended | full)', ()
   const coreCount = catalog.skills.filter((s) => s.tier === 'core').length;
   const extCount = catalog.skills.filter((s) => s.tier === 'extended').length;
   assert.ok(coreCount >= 30 && coreCount <= 45, `Core tier should have ~35 skills, got ${coreCount}`);
-  assert.ok(coreCount + extCount >= 80 && coreCount + extCount <= 105, `Core+Extended should have ~90 skills, got ${coreCount + extCount}`);
+  assert.ok(coreCount + extCount >= 80 && coreCount + extCount <= 110, `Core+Extended should have ~90-110 skills, got ${coreCount + extCount}`);
 });
 
 test('installer --tier filters skills properly in dry-run', () => {
@@ -129,7 +129,7 @@ test('installer --tier filters skills properly in dry-run', () => {
   const extMatch = outExt.match(/Found (\d+) skills in catalog/);
   assert.ok(extMatch, 'Extended tier output should report skill count');
   const countExt = parseInt(extMatch[1], 10);
-  assert.ok(countExt >= 80 && countExt <= 105, `Extended count in installer should be ~90, got ${countExt}`);
+  assert.ok(countExt >= 80 && countExt <= 110, `Extended count in installer should be ~90-110, got ${countExt}`);
   assert.ok(countExt > countCore, 'Extended count should exceed Core count');
 
   const outFull = execFileSync('node', [script, '--dry-run', '--tier', 'full', '--tool', 'claude-code'], { encoding: 'utf8' });

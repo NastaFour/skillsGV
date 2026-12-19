@@ -333,3 +333,39 @@ test('mobile UI queries set isUiTask=true and keep expo-production-auditor out o
   assert.equal(res.phasePlan.phase2a.includes('expo-production-auditor'), false);
   assert.ok(res.tier1toLoad.includes('design-driven'));
 });
+
+test('direct skill names route into phase2a and greenfield UI queries suppress weak Phase-3 critics', () => {
+  const phase2aOut = execFileSync(
+    'node',
+    [
+      join(REPO_ROOT, '00-meta-skills/skill-router/scripts/skill-router.mjs'),
+      '--query',
+      'Vite React tailwind-4 emil-kowalski',
+      '--phase',
+      '2a',
+      '--json',
+      '--no-turn-cache',
+    ],
+    { encoding: 'utf8' }
+  );
+  const phase2a = JSON.parse(phase2aOut);
+  assert.ok(phase2a.tier1toLoad.includes('tailwind-4'), `Expected tailwind-4 in ${JSON.stringify(phase2a.tier1toLoad)}`);
+  assert.ok(phase2a.tier1toLoad.includes('emil-kowalski'), `Expected emil-kowalski in ${JSON.stringify(phase2a.tier1toLoad)}`);
+
+  const buildOut = execFileSync(
+    'node',
+    [
+      join(REPO_ROOT, '00-meta-skills/skill-router/scripts/skill-router.mjs'),
+      '--query',
+      'quiero armar una landing moderna para una cafeteria en Vite React y Tailwind',
+      '--json',
+      '--no-turn-cache',
+    ],
+    { encoding: 'utf8' }
+  );
+  const buildRes = JSON.parse(buildOut);
+  assert.ok(
+    !buildRes.tier1toLoad.includes('ai-design-check-stageshow'),
+    `Weak Phase-3 critic leaked into build tier1toLoad: ${JSON.stringify(buildRes.tier1toLoad)}`
+  );
+});

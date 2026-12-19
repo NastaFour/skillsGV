@@ -1415,7 +1415,7 @@
       "name": "design-driven",
       "path": "05-frontend/design-driven/SKILL.md",
       "category": "05-frontend",
-      "tier": "full",
+      "tier": "core",
       "tier0": false,
       "deprecated": false,
       "note": "← 3-phase Frontend Engine v4 (D1b pitch → Craft Budget → ui-diff gate)",

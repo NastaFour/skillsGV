@@ -12,7 +12,7 @@ allowed-tools: Bash(node:*) Read
 
 # 📝 Forms Validation (React + Zod)
 
-Patterns for form validation with React Hook Form + Zod. Uses shared schemas from `packages/shared-types` so web and mobile validate identically.
+Patterns for form validation with React Hook Form + Zod. Uses dedicated schema modules (`packages/shared-types/src/schemas/` in monorepos, or `src/schemas/` in standalone SPAs).
 
 ## 📋 When to Use
 
@@ -24,7 +24,7 @@ Patterns for form validation with React Hook Form + Zod. Uses shared schemas fro
 ## 🚦 Hard Rules
 
 - **Always** use `zodResolver` from `@hookform/resolvers/zod` with RHF
-- **Always** define schemas in `packages/shared-types/src/schemas/` (not inline)
+- **Always** define schemas in dedicated schema modules (`packages/shared-types/src/schemas/` in monorepos, or `src/schemas/` in standalone SPAs — never inline in components)
 - **Never** duplicate validation logic between frontend and backend (share schemas)
 - **Always** disable submit button while `isSubmitting` (prevent double submit)
 - **Always** display inline errors under each field + error summary for accessibility

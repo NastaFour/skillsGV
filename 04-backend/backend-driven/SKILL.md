@@ -38,7 +38,8 @@ Load only relevant domain skills cleanly alongside `backend-driven`:
 ### Phase 3 — Deterministic Gate (`verify-backend-gates.mjs`)
 Run after implementation and before completion:
 ```bash
-node 04-backend/backend-driven/scripts/verify-backend-gates.mjs --srcDir <src-dir> --rootDir <root-dir> [--live <http://localhost:PORT>] [--strict] --json
+# Installed project (e.g. .claude/skills/ or .opencode/skills/); in the catalog repo use 04-backend/backend-driven/scripts/verify-backend-gates.mjs
+node <skills-dir>/backend-driven/scripts/verify-backend-gates.mjs --srcDir <src-dir> --rootDir <root-dir> [--live <http://localhost:PORT>] [--strict] --json
 ```
 - Automatically chains applicable sibling checkers (`check-id-consistency`, `check-limiters`, `check-jobs`, `check-booking-queries`, `check-uploads`, `check-notifications`, `check-reports`, `check-env-loading`) based on detected stack signals.
 - Runs 8 built-in deterministic static guards (`raw-sql-interpolation` single & multi-line, `hardcoded-secret-fallback`, `unsafe-cors-wildcard-credentials`, `empty-catch-block`, per-handler `unvalidated-mutation-body`, `unbounded-list-query` across Prisma/SQL/Drizzle, `n-plus-one-query-in-loop`, and `unsafe-migration-ddl` in `.sql` migrations) plus optional `--live <url>` HTTP CORS/header/status probing. Pass `--strict` in CI/release audits to fail on warnings.
