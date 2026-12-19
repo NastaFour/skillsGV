@@ -1,6 +1,6 @@
 ---
 name: research-first
-description: ECC-inspired research-first development pattern. Before writing any code, research the problem space, gather documentation, check existing implementations, and document findings. Use when starting a new feature, debugging complex issues, or evaluating new libraries/frameworks.
+description: "ECC-inspired research-first development pattern. Before writing any code, research the problem space, gather documentation, check existing implementations, and document findings in odd/research/. Use when starting a new feature in an unfamiliar domain, debugging complex issues, or evaluating libraries. Do NOT use for trivial single-fact lookups."
 license: MIT
 compatibility: "Compatible with Claude Code, OpenCode, Cursor, Copilot, Codex. Requires Node 20+ and pnpm 9+."
 allowed-tools: Bash(node:*) Read
@@ -25,7 +25,7 @@ Before writing a single line of code, research the problem. This skill structure
 ## 🚦 Hard Rules
 
 - **Always** research FIRST, code SECOND. No exceptions.
-- **Always** document findings in `research.md` in the feature spec folder
+- **Always** document findings in `odd/research/<topic>.md` (or `openspec/changes/<feature>/research.md` only in legacy OpenSpec repositories)
 - **Always** cite sources (URL, date accessed) for every claim
 - **Never** accept the first answer without cross-referencing against a second source
 - **Never** skip recording dead ends — "why we didn't use X" is as valuable as "why we used Y"
@@ -59,7 +59,7 @@ For every finding: **find at least 2 independent sources that agree**. If source
 
 ### Phase 4: Write the Research Report
 
-Save as `openspec/changes/<feature>/research.md`:
+Save as `odd/research/<topic>.md` (legacy fallback: `openspec/changes/<feature>/research.md`):
 
 ```markdown
 # Research: <topic>
@@ -96,10 +96,10 @@ Save as `openspec/changes/<feature>/research.md`:
 
 ### Phase 5: Link to Decision Log
 
-After research is complete, add an entry to `project-tracker` Decision Log:
+After research is complete, add an entry to `odd/tasks/<feature>.md` (or `project-tracker` Decision Log if used):
 
 ```markdown
-- [2026-06-14] Research completed: <topic>. Decision: <recommendation>. See `openspec/changes/<feature>/research.md`.
+- [YYYY-MM-DD] Research completed: <topic>. Decision: <recommendation>. See `odd/research/<topic>.md`.
 ```
 
 ## 🔗 Integration with ODD Flow

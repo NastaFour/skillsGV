@@ -37,6 +37,10 @@ A systematic decision tree for diagnosing frontend visual bugs where the symptom
 3. Run the verification command at each step
 4. Apply the fix only after confirming the root cause
 
+## Optional Live Browser Tooling (`chrome-devtools-mcp`)
+
+When `chrome-devtools-mcp` is available in the host runtime, prefer it over guessing to capture live console errors, failed network requests, computed CSS, DOM geometry, and performance traces. If unavailable, fall back gracefully to Playwright / `verify-frontend-gates.mjs --live` or manual DevTools inspection.
+
 ## 📚 References
 
 - [Diagnostic Decision Tree](references/diagnostic-tree.md) — full tree by symptom

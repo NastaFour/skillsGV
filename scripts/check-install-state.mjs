@@ -31,6 +31,7 @@ const __dirname = dirname(fileURLToPath(import.meta.url));
 
 let strict = false;
 let jsonOut = false;
+let includeDeprecated = false;
 let catalogRoot = resolve(__dirname, ".."); // catalog root; NEVER process.cwd()
 let home = homedir();
 let manifestOverride = null;
@@ -40,6 +41,7 @@ for (let i = 0; i < args.length; i++) {
   const a = args[i];
   if (a === "--strict") strict = true;
   else if (a === "--json") jsonOut = true;
+  else if (a === "--include-deprecated") includeDeprecated = true;
   else if (a === "--catalog") catalogRoot = resolve(args[++i]);
   else if (a === "--home") home = resolve(args[++i]);
   else if (a === "--manifest") manifestOverride = resolve(args[++i]);
@@ -97,10 +99,48 @@ function readDirSafe(dir) {
   }
 }
 
-/** Directories containing SKILL.md are skills. Docs and excluded dirs never count. */
-export function collectCatalogSkills(root) {
+function isSkillDeprecated(skillMdPath) {
+  try {
+    const content = readFileSync(skillMdPath, "utf8");
+    const fmMatch = content.match(/^---\r?\n([\s\S]*?)\r?\n---/);
+    return Boolean(fmMatch && /\bdeprecated:\s*"?true"?/i.test(fmMatch[1]));
+  } catch {
+    return false;
+  }
+}
+
+/** Directories containing SKILL.md are skills. Docs, excluded dirs, and (by default) deprecated skills never count. */
+export function collectCatalogSkills(root, { withDeprecated = false, tier = null } = {}) {
   if (!existsSync(root)) return [];
-  return walkSkillPaths(root).map((rel) => dirname(join(root, rel)));
+  const tierRank = { core: 1, extended: 2, full: 3 };
+  const maxRank = tier ? (tierRank[tier] || 3) : 3;
+  const tierMap = new Map();
+  const tier0Set = new Set();
+  if (tier && tier !== "full") {
+    const catPath = join(root, "catalog.json");
+    if (existsSync(catPath)) {
+      try {
+        const cat = JSON.parse(readFileSync(catPath, "utf8"));
+        for (const s of cat.skills || []) {
+          tierMap.set(s.name, s.tier || "full");
+          if (s.tier0 === true) tier0Set.add(s.name);
+        }
+      } catch {}
+    }
+  }
+  return walkSkillPaths(root)
+    .map((rel) => join(root, rel))
+    .filter((skillMd) => {
+      if (!withDeprecated && isSkillDeprecated(skillMd)) return false;
+      if (tier && tier !== "full" && tierMap.size > 0) {
+        const name = basename(dirname(skillMd));
+        if (tier0Set.has(name)) return true;
+        const rank = tierRank[tierMap.get(name) || "full"] || 3;
+        return rank <= maxRank;
+      }
+      return true;
+    })
+    .map((skillMd) => dirname(skillMd));
 }
 
 function loadManifest(path) {
@@ -155,8 +195,11 @@ function printList(marker, label, list) {
   console.log(`      ${marker} ${label} (${list.length}): ${shown}${list.length > 12 ? ` … +${list.length - 12} more` : ""}`);
 }
 
-const canonical = new Set(collectCatalogSkills(catalogRoot).map((d) => basename(d)));
 const loaded = loadManifest(manifestPath);
+const activeTier = !loaded.error && loaded.manifest?.tier ? loaded.manifest.tier : null;
+const canonical = new Set(
+  collectCatalogSkills(catalogRoot, { withDeprecated: includeDeprecated, tier: activeTier }).map((d) => basename(d))
+);
 
 if (loaded.error) {
   if (jsonOut) {

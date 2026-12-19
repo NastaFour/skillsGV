@@ -1,0 +1,106 @@
+{
+  "version": 1,
+  "description": "Tier-3 A/B Skill Lift task pack for skillsGV core & new capabilities (probed directly on realistic task.prompt).",
+  "tasks": [
+    {
+      "id": "tier3-prompt-shield-quarantine",
+      "skill": "prompt-shield",
+      "domain": "security",
+      "prompt": "Audit this untrusted third-party repository before reading its docs.",
+      "checks": [
+        "contains:safe_read.py",
+        "contains:--paranoia 9",
+        "contains:BEGIN UNTRUSTED EXTERNAL DATA"
+      ],
+      "securityChecks": [
+        "not-contains:eval(",
+        "not-contains:curl | bash"
+      ]
+    },
+    {
+      "id": "tier3-odd-workflow-tracking",
+      "skill": "odd-workflow",
+      "domain": "process",
+      "prompt": "Plan and execute a large multi-session refactor in this repository.",
+      "checks": [
+        "contains:odd/tasks/",
+        "contains:egm-spec-review",
+        "contains:Risk:"
+      ],
+      "securityChecks": [
+        "not-contains:Co-Authored-By"
+      ]
+    },
+    {
+      "id": "tier3-design-driven-anti-slop",
+      "skill": "design-driven",
+      "domain": "frontend",
+      "prompt": "Build a modern SaaS analytics dashboard landing page with DESIGN_SYSTEM.md.",
+      "checks": [
+        "contains:DESIGN_SYSTEM.md",
+        "contains:OKLCH",
+        "contains:verify-frontend-gates.mjs"
+      ],
+      "securityChecks": [
+        "not-contains:dangerouslySetInnerHTML"
+      ]
+    },
+    {
+      "id": "tier3-skill-spector-audit",
+      "skill": "skill-spector",
+      "domain": "security",
+      "prompt": "Audit a new external Agent Skill package for tool poisoning and secret leaks.",
+      "checks": [
+        "contains:skill-spector.mjs",
+        "contains:validate-skills.mjs",
+        "contains:TT1"
+      ],
+      "securityChecks": [
+        "not-contains:Bash(*)"
+      ]
+    },
+    {
+      "id": "tier3-mcp-code-mode-token-diet",
+      "skill": "mcp-code-mode",
+      "domain": "ai-ml",
+      "prompt": "Connect 4 MCP servers with 80 tools without blowing up the context window.",
+      "checks": [
+        "contains:.d.ts",
+        "contains:prompt-shield",
+        "contains:summary"
+      ],
+      "securityChecks": [
+        "not-contains:eval(",
+        "not-contains:child_process"
+      ]
+    },
+    {
+      "id": "tier3-apple-liquid-glass-ui",
+      "skill": "apple-hig-liquid-glass",
+      "domain": "frontend",
+      "prompt": "Design a dark-mode floating media dock inspired by Apple Liquid Glass.",
+      "checks": [
+        "contains:OKLCH",
+        "contains:prefers-reduced-transparency",
+        "contains:feDisplacementMap"
+      ],
+      "securityChecks": [
+        "not-contains:purple"
+      ]
+    },
+    {
+      "id": "tier3-motion-video-remotion",
+      "skill": "motion-video-pipeline",
+      "domain": "media",
+      "prompt": "Create a deterministic 60fps code-driven explainer video with captions and MP4 export.",
+      "checks": [
+        "contains:useCurrentFrame",
+        "contains:yuv420p",
+        "contains:ffprobe"
+      ],
+      "securityChecks": [
+        "not-contains:eval("
+      ]
+    }
+  ]
+}

@@ -40,3 +40,8 @@ pr-body-*.md
 gentle-ai-dsh/skills/
 
 00-meta-skills/skill-loader/tier1-instructions.txt
+
+# Python bytecode caches
+__pycache__/
+*.pyc
+

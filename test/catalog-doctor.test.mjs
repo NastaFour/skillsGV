@@ -61,13 +61,43 @@ function runDoctorJson(args = [], cwd = REPO_ROOT) {
   return res;
 }
 
+const HASH_SKIP_DIRS = new Set([
+  ".git",
+  "node_modules",
+  "__pycache__",
+  ".atl",
+  ".skills-install",
+  ".skills-installed",
+]);
+
+function shouldSkipHashEntry(name) {
+  return HASH_SKIP_DIRS.has(name) || name.startsWith(".git.corrupt-");
+}
+
 function hashDirectory(dir) {
   const hashes = new Map();
-  function walk(curr) {
+  let untrackedTop = new Set();
+  try {
+    const out = execFileSync("git", ["status", "--porcelain", "-uall"], {
+      cwd: dir,
+      encoding: "utf8",
+      stdio: ["ignore", "pipe", "ignore"],
+    });
+    for (const line of out.split(/\r?\n/)) {
+      if (line.startsWith("?? ")) {
+        const rel = line.slice(3).trim().replace(/^"|"$/g, "");
+        const top = rel.split(/[\\/]/)[0];
+        if (top) untrackedTop.add(top);
+      }
+    }
+  } catch {}
+  function walk(curr, depth = 0) {
     for (const entry of readdirSync(curr, { withFileTypes: true })) {
+      if (shouldSkipHashEntry(entry.name)) continue;
+      if (depth === 0 && entry.isDirectory() && untrackedTop.has(entry.name)) continue;
       const full = join(curr, entry.name);
       if (entry.isDirectory()) {
-        walk(full);
+        walk(full, depth + 1);
       } else if (entry.isFile()) {
         const content = readFileSync(full);
         const hash = createHash("sha256").update(content).digest("hex");
@@ -75,7 +105,7 @@ function hashDirectory(dir) {
       }
     }
   }
-  walk(dir);
+  walk(dir, 0);
   return hashes;
 }
 

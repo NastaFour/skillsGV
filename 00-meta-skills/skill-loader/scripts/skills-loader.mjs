@@ -135,6 +135,7 @@ let diffLines = null;
 let checkName = null;
 let turnCache = null; // path to current-turn cache file (for --check)
 let customRoot = null;
+let forceEmit = false;
 for (let i = 0; i < args.length; i++) {
   if (args[i] === "--emit-tier0") mode = "emit-tier0";
   else if (args[i] === "--emit-tier1") mode = "emit-tier1";
@@ -142,11 +143,12 @@ for (let i = 0; i < args.length; i++) {
   else if (args[i] === "--check") { mode = "check"; checkName = args[++i]; }
   else if (args[i] === "--emit-registry") mode = "emit-registry";
   else if (args[i] === "--status") mode = "status";
+  else if (args[i] === "--force") forceEmit = true;
   else if (args[i] === "--diff") diffLines = parseInt(args[++i], 10);
   else if (args[i] === "--turn-cache") turnCache = args[++i];
   else if (args[i] === "--root") customRoot = args[++i];
   else if (args[i] === "--help" || args[i] === "-h") {
-    console.log("Usage: skills-loader.mjs --emit-tier0 | --turn \"<q>\" [--diff <n>] --emit-tier1 | --check <name> | --emit-registry [--root <dir>] | --status");
+    console.log("Usage: skills-loader.mjs --emit-tier0 [--force] | --turn \"<q>\" [--diff <n>] --emit-tier1 | --check <name> | --emit-registry [--root <dir>] | --status");
     process.exit(0);
   }
 }
@@ -199,23 +201,26 @@ function buildIndex(cache, root = CATALOG_ROOT) {
     const mtime = statSync(f).mtimeMs;
     const rel = relative(root, f);
     const cached = cache.files[rel];
-    let name, desc, scope;
-    if (cached && cached.mtime === mtime && cached.scope !== undefined) {
+    let name, desc, scope, deprecated;
+    if (cached && cached.mtime === mtime && cached.scope !== undefined && cached.deprecated !== undefined) {
       // Reuse cached parsed data — no re-read
       name = cached.name;
       desc = cached.desc;
       scope = cached.scope;
+      deprecated = cached.deprecated;
     } else {
-      // Re-parse frontmatter (also migrates pre-scope cache entries)
+      // Re-parse frontmatter (also migrates pre-scope/pre-deprecated cache entries)
       const content = readFileUtf8(f);
       const fm = parseFrontmatter(content);
       if (!fm) continue;
       name = getField(fm, "name") || basename(dirname(f));
       desc = (getField(fm, "description") || "").replace(/\s+/g, " ").trim();
       scope = getMetadataScope(fm);
-      cache.files[rel] = { mtime, name, desc, scope };
+      const depRaw = (getField(fm, "deprecated") || getNestedField(fm, "metadata", "deprecated") || "").replace(/^["']|["']$/g, "").trim();
+      deprecated = depRaw === "true";
+      cache.files[rel] = { mtime, name, desc, scope, deprecated };
     }
-    index.push({ name, desc, scope, file: f, rel });
+    index.push({ name, desc, scope, deprecated, file: f, rel });
   }
   return index;
 }
@@ -233,7 +238,7 @@ function modeEmitTier0() {
   const tier0Files = TIER0_SKILLS.map((n) => findSkillByName(index, n)).filter(Boolean);
   const maxMtime = Math.max(0, ...tier0Files.map((s) => cache.files[s.rel]?.mtime || 0));
 
-  if (cache.lastTier0Emit >= maxMtime && existsSync(TIER0_PATH)) {
+  if (!forceEmit && cache.lastTier0Emit >= maxMtime && existsSync(TIER0_PATH)) {
     console.log("✅ tier0-context.json is up to date (no source changes)");
     return;
   }
@@ -408,9 +413,9 @@ function modeEmitRegistry() {
   const index = buildIndex(cache, targetRoot);
   if (!customRoot) saveCache(cache);
 
-  // Index only skills that belong in the registry (exclude _shared, skill-registry, sdd-*)
+  // Index only active skills that belong in the registry (exclude _shared, skill-registry, sdd-*, and deprecated: true)
   const indexed = index
-    .filter((s) => !isRegistryExcluded(s.name))
+    .filter((s) => !s.deprecated && !isRegistryExcluded(s.name))
     .sort((a, b) => a.rel.localeCompare(b.rel));
 
   // Group by top-level category folder (first path segment), preserving catalog order.

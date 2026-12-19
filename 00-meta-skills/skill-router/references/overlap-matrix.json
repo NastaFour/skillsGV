@@ -52,13 +52,13 @@
     {
       "id": "anti-slop-frontend",
       "canonical": "design-driven",
-      "members": ["design-driven", "taste-skill", "impeccable", "hallmark-design-study", "ai-design-check-stageshow", "refactoring-ui", "ui-diff", "modern-web-guidance"],
+      "members": ["design-driven", "taste-skill", "impeccable", "hallmark-design-study", "ai-design-check-stageshow", "refactoring-ui", "ui-diff", "modern-web-guidance", "frontend-design", "design-system-tokens", "visual-effects", "web-design-guidelines", "ui-ux-pro-max", "apple-hig-liquid-glass"],
       "note": "design-driven es el orquestador/entrevista en 3 fases. taste-skill gobierna diales/bans; impeccable comandos PRODUCT/DESIGN; hallmark-design-study analiza referencias; ai-design-check-stageshow audita superficie/previews; refactoring-ui calibra jerarquía/escala; ui-diff ejecuta geometría DOM y diff visual; modern-web-guidance aporta APIs web nativas y legacy-scan. Si puntúan juntas, gana design-driven y las demás quedan en secondary/tier1toLoad."
     },
     {
       "id": "pull-request-workflow",
       "canonical": "branch-pr",
-      "members": ["branch-pr", "github-pr"],
+      "members": ["branch-pr", "github-pr", "work-unit-commits"],
       "note": "branch-pr es el workflow canónico de pull requests para Gentle AI (issue-first, vinculación obligatoria de issues y convenciones del repositorio); github-pr es la herramienta operativa basada en gh CLI. Si ambas puntúan para crear o preparar un PR, gana branch-pr; github-pr queda como secondary/tier1toLoad."
     },
     {
@@ -100,7 +100,7 @@
     {
       "id": "security-defense-suite",
       "canonical": "security-audit",
-      "members": ["security-audit", "live-cve-security-intel", "ai-safety-agent-guard", "supply-chain-runtime-security", "production-readiness-250", "prompt-shield"],
+      "members": ["security-audit", "live-cve-security-intel", "ai-safety-agent-guard", "supply-chain-runtime-security", "production-readiness-250", "prompt-shield", "skill-spector"],
       "note": "security-audit es el auditor AppSec general canónico (OWASP/VBSec + bug-hunter/defending-code); live-cve-security-intel audita CVEs recientes en vivo, ciclo de vida OOM/worker y Trail of Bits fp-check; ai-safety-agent-guard protege agentes/LLMs contra comandos destructivos; prompt-shield ejecuta cuarentena determinista read-only y desofuscación (safe_read.py) ante indirect prompt injection; supply-chain-runtime-security cubre pnpm y MCP sandboxing; production-readiness-250 cubre la auditoría de 250 puntos de precisión, compliance y producción. Si puntúan juntas en una consulta general, gana security-audit y las especializadas quedan secondary/tier1toLoad."
     },
     {
@@ -118,7 +118,7 @@
     {
       "id": "motion-animation-pipeline",
       "canonical": "motion-framer",
-      "members": ["motion-framer", "motion-gsap", "scroll-world-storytelling", "web-animation-sources", "motion-video-pipeline"],
+      "members": ["motion-framer", "motion-gsap", "scroll-world-storytelling", "web-animation-sources", "motion-video-pipeline", "micro-interactions", "emil-kowalski", "scroll-animations", "lottie-animations", "vercel-react-view-transitions", "modern-web-guidance", "react-native"],
       "note": "motion-framer es el motor canónico de animación UI React/Expo (spring/layout/gestures); motion-gsap cubre timelines SVG/ScrollTrigger complejos; scroll-world-storytelling cubre scrollytelling inmersivo y scroll-driven narratives; web-animation-sources provee inspiración y fuentes Motion Studio; motion-video-pipeline orquesta exportación a video MP4/WebM/Remotion/FFmpeg."
     },
     {
@@ -130,14 +130,74 @@
     {
       "id": "backend-orchestration",
       "canonical": "backend-driven",
-      "members": ["backend-driven", "modern-ts-backend", "api-design"],
+      "members": ["backend-driven", "modern-ts-backend", "api-design", "expressjs", "postgresql"],
       "note": "backend-driven gobierna el motor backend en 3 fases (Backend Read, despacho de capacidades y verify-backend-gates); modern-ts-backend y api-design cubren arquitectura Hono/Drizzle y contratos REST."
     },
     {
       "id": "mobile-native-ecosystem",
       "canonical": "react-native",
-      "members": ["react-native", "expo-production-auditor", "swiftui-native", "kotlin-android-compose", "mobile-automation-mcp", "store-deployment-eas"],
+      "members": ["react-native", "expo-production-auditor", "swiftui-native", "kotlin-android-compose", "mobile-automation-mcp", "store-deployment-eas", "push-notifications", "apple-hig-liquid-glass"],
       "note": "react-native es canónica para Expo/React Native; expo-production-auditor audita pre-release, swiftui-native y kotlin-android-compose cubren UI nativa SwiftUI y Kotlin/Compose (sin mezclar Flutter), mobile-automation-mcp conduce simuladores vía Maestro/mobile-mcp y store-deployment-eas automatiza EAS + App Store Connect CLI."
+    },
+    {
+      "id": "judgment-day-panel",
+      "canonical": "judgment-day",
+      "members": ["judgment-day", "jd-judge-a", "jd-judge-b", "jd-fix-agent"],
+      "note": "judgment-day orquesta la revisión adversaria dual; jd-judge-a y jd-judge-b son los jueces ciegos gemelos (Red/Blue) y jd-fix-agent aplica correcciones quirúrgicas."
+    },
+    {
+      "id": "session-continuity",
+      "canonical": null,
+      "members": ["session-notes", "handoff"],
+      "note": "Documented peer pair without canonical override: session-notes persists cross-session transfer, while handoff compacts the active session for another agent."
+    },
+    {
+      "id": "frontend-build-debug",
+      "canonical": null,
+      "members": ["frontend-debugging-protocol", "build-config-validator"],
+      "note": "Documented peer pair without canonical override: frontend-debugging-protocol diagnoses runtime visual/CSS issues, while build-config-validator validates static bundler config."
+    },
+    {
+      "id": "ai-prompt-and-ops",
+      "canonical": null,
+      "members": ["prompt-engineering", "ai-orchestration", "context-engineering", "api-ai-billing", "ai-scalability-mlops", "mcp-code-mode"],
+      "note": "Documented peer group without canonical override so domain-specific triggers route directly to context-engineering, ai-orchestration, api-ai-billing, ai-scalability-mlops, or mcp-code-mode."
+    },
+    {
+      "id": "distributed-backend-ops",
+      "canonical": null,
+      "members": ["distributed-resilience-sre", "microservices", "payments", "nodejs", "observability", "monitoring", "push-notifications"],
+      "note": "Documented peer group without canonical override so domain-specific queries route cleanly to microservices, payments, nodejs, observability, monitoring, or push-notifications."
+    },
+    {
+      "id": "env-and-module-contracts",
+      "canonical": null,
+      "members": ["env-management", "nodejs-module-loading"],
+      "note": "Documented peer pair without canonical override: env-management manages .env validation and secrets, while nodejs-module-loading covers ESM evaluation order and early dotenv loading."
+    },
+    {
+      "id": "api-types-and-validation",
+      "canonical": null,
+      "members": ["zod-4", "forms-validation-react", "api-response-normalizer", "prisma-frontend-types"],
+      "note": "Documented peer group without canonical override so validation, RHF forms, normalizer, and Prisma type mapping route to their owning skill."
+    },
+    {
+      "id": "react-nextjs-modern",
+      "canonical": null,
+      "members": ["nextjs-15", "react-19"],
+      "note": "Documented peer pair without canonical override: nextjs-15 covers App Router and Next.js routing/Actions, while react-19 covers React Compiler, hooks, and React 19 primitives so higher-scoring specific queries stay primary."
+    },
+    {
+      "id": "telemetry-observability",
+      "canonical": null,
+      "members": ["observability", "monitoring", "ai-scalability-mlops"],
+      "note": "Documented peer group without canonical override: observability covers OpenTelemetry/Prometheus, monitoring covers healthchecks/alerts, and ai-scalability-mlops covers AI/ML drift telemetry."
+    },
+    {
+      "id": "mcp-tooling-and-code-mode",
+      "canonical": null,
+      "members": ["mcp-code-mode", "mcp-integration"],
+      "note": "Documented peer pair without canonical override: mcp-integration configures static MCP servers, while mcp-code-mode optimizes large-tool schemas with typed sandbox wrappers."
     }
   ]
 }

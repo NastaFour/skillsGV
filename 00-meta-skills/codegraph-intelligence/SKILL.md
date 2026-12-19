@@ -2,7 +2,7 @@
 name: codegraph-intelligence
 description: "Trigger: codegraph, codegraph_explore, blast radius, callers, callees, call graph, structural codebase intelligence. Use when answering structural, architectural, call-flow, dependency, symbol-reference, or impact-analysis questions before broad filesystem searches. Do NOT use for non-Git scratch folders, single-file known edits, or destructive index lifecycle commands."
 license: MIT
-compatibility: "Compatible with Gentle-AI 5.0.0+, CodeGraph 1.4.1+, Claude Code, OpenCode, Cursor, Gemini CLI, Antigravity."
+compatibility: "Compatible with Gentle-AI 5.3.0+, CodeGraph 1.4.1+, Claude Code, OpenCode, Cursor, Gemini CLI, Antigravity."
 allowed-tools: Read Bash(gentle-ai:*,codegraph:*,git:*) Glob Grep
 metadata:
   trigger: ["codegraph", "codegraph intelligence", "codegraph_explore", "blast radius", "impact analysis", "call graph", "callers callees", "mapa estructural", "analisis de impacto"]
@@ -13,7 +13,7 @@ metadata:
 
 # 🕸️ CodeGraph Intelligence — Structural Codebase & Blast-Radius Analysis
 
-High-precision structural codebase navigation powered by **CodeGraph 1.4.1+** and **Gentle-AI 5.0.0**. Replaces token-heavy, stochastic `Glob`/`Grep` fishing with deterministic AST call graphs, symbol resolution, caller/callee lineage, and blast-radius impact mapping.
+High-precision structural codebase navigation powered by **CodeGraph 1.4.1+** and **Gentle-AI 5.3.0**. Replaces token-heavy, stochastic `Glob`/`Grep` fishing with deterministic AST call graphs, symbol resolution, caller/callee lineage, and blast-radius impact mapping.
 
 ---
 

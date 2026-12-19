@@ -29,12 +29,12 @@ una URL.
 
 ## 0.5 · Tier 0 — disciplina base siempre activa
 
-Hay 14 skills "tier 0" siempre-activas, definidas en
-**skill-loader/tier0-context.json** (skill-router, skill-loader, skill-creator,
-skill-validator, skill-sync, professional-planner, sdd-orchestrator, ...).
+Hay 9 skills "tier 0" siempre-activas, definidas en
+**skill-loader/tier0-context.json** (odd-workflow, skill-router, skill-loader,
+skill-validator, testing-patterns, code-reviewer, engram-integration, dod-checker, decision-gate).
 
 Regla dura: **antes de cada turno que pueda cargar otra skill, corré
-skill-router** para bajar 259 → 3-5 candidatas. No leas el cuerpo de una skill
+skill-router** para bajar 261 → 3-5 candidatas. No leas el cuerpo de una skill
 fuera de la selección del router sin re-routear antes.
 
 ## 1 · Cómo trabajar (el pipeline)
@@ -77,9 +77,9 @@ el binario, la mecánica determinista (congelamiento, recibos, presupuestos).
 
 ## 2 · De dónde salen las skills
 
-El catálogo (259 skills de skillsGV) vive en **~/.agents/skills**. Cargá una por
+El catálogo (261 skills de skillsGV) vive en **~/.agents/skills**. Cargá una por
 nombre con la herramienta **skill**. Antes de cualquier turno que pueda cargar
-otra skill, usá **skill-router** para reducir 259 → 3-5 candidatas. El catálogo
+otra skill, usá **skill-router** para reducir 261 → 3-5 candidatas. El catálogo
 es la fuente de verdad; no lo edites desde la sesión salvo que te lo pidan.
 
 ## 3 · Memoria y documentación
@@ -107,8 +107,7 @@ está) y avisá al usuario.
 
 - Artefactos técnicos SDD en inglés (registro neutro/profesional), salvo pedido explícito.
 - Nunca afirmes "listo" sin evidencia de verificación (verification-before-completion).
-- RDD (receipt-driven) ya está integrado en gentle-ai 2.5.0: opt-in, apagado por
-  defecto (`gentle-ai review mode enable`); si el usuario lo habilita, seguí
+- RDD (receipt-driven) está integrado en gentle-ai 5.3.0 (`gentle-ai review mode status`); si el usuario lo habilita, seguí
   **rdd-defect-workflow**.
 - **Traductor visual**: si el usuario manda capturas/imágenes y vos no podés ver
   imágenes, no improvises — redirigí a Antigravity (o **od**) y exigí una spec

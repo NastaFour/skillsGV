@@ -30,7 +30,7 @@ import {
   getNestedField,
   parseList as parseListValue,
 } from "../../../_shared/frontmatter.mjs";
-import { walkSkillPaths } from "../../../_shared/catalog-manifest.mjs";
+import { walkSkillPaths, EXCLUDED_DIRS } from "../../../_shared/catalog-manifest.mjs";
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = dirname(__filename);
@@ -52,6 +52,7 @@ export const DOCTOR_COMMAND_TABLE = [
   {
     id: "validator-strict",
     name: "Skill validation (strict mode)",
+    fix: "pnpm validate:strict -- --verbose",
     rootScope: ROOT_SCOPE.TARGET,
     relScript: "00-meta-skills/skill-validator/scripts/validate-skills.mjs",
     buildArgs: (script, root) => [script, root, "--strict", "--json"],
@@ -79,6 +80,7 @@ export const DOCTOR_COMMAND_TABLE = [
   {
     id: "installer-dryrun",
     name: "Installer simulation (dry-run)",
+    fix: "node 00-meta-skills/skill-sync/scripts/install-skills.mjs --dry-run --all-tools",
     rootScope: ROOT_SCOPE.CATALOG,
     rootNote: "install-skills.mjs resolves the catalog from its own location; --root does not relocate this check (documented limitation)",
     relScript: "00-meta-skills/skill-sync/scripts/install-skills.mjs",
@@ -93,6 +95,7 @@ export const DOCTOR_COMMAND_TABLE = [
   {
     id: "loader-status",
     name: "Tier 0 loader status and cache health",
+    fix: "node 00-meta-skills/skill-loader/scripts/skills-loader.mjs --emit-tier0 --force",
     rootScope: ROOT_SCOPE.CATALOG,
     rootNote: "skills-loader.mjs resolves the catalog from its own location; --root does not relocate this check (documented limitation)",
     relScript: "00-meta-skills/skill-loader/scripts/skills-loader.mjs",
@@ -107,6 +110,7 @@ export const DOCTOR_COMMAND_TABLE = [
   {
     id: "manifest-consistency",
     name: "Catalog manifest & index consistency",
+    fix: "node 00-meta-skills/skill-registry/scripts/generate-indexes.mjs --write",
     rootScope: ROOT_SCOPE.TARGET,
     relScript: "00-meta-skills/skill-registry/scripts/generate-indexes.mjs",
     buildArgs: (script, root) => [script, "--check", "--root", root, "--json"],
@@ -130,6 +134,7 @@ export const DOCTOR_COMMAND_TABLE = [
   {
     id: "dependency-check",
     name: "Environment and skill dependencies",
+    fix: "node 00-meta-skills/skill-validator/scripts/validate-skills.mjs --check-deps",
     rootScope: ROOT_SCOPE.TARGET,
     relScript: "00-meta-skills/skill-validator/scripts/validate-skills.mjs",
     buildArgs: (script, root) => [script, root, "--check-deps", "--json"],
@@ -149,6 +154,7 @@ export const DOCTOR_COMMAND_TABLE = [
   {
     id: "mcp-parity",
     name: "MCP manifest and frontmatter parity",
+    fix: "Update mcp-manifest.json and SKILL.md metadata.requires-mcp / metadata.mcp-fallback to match",
     rootScope: ROOT_SCOPE.TARGET,
     relScript: null, // executed in-process
     buildArgs: null,
@@ -157,6 +163,7 @@ export const DOCTOR_COMMAND_TABLE = [
   {
     id: "skill-references",
     name: "Skill reference integrity",
+    fix: "Fix or remove the broken relative paths listed above in SKILL.md / references/",
     rootScope: ROOT_SCOPE.TARGET,
     relScript: null, // executed in-process
     buildArgs: null,
@@ -177,7 +184,7 @@ function isSkippedCatalogTreeDir(name) {
 /**
  * Walks every file (not only SKILL.md) for the catalog-wide suffix index used
  * as the last resolution step, preserving `.github/` and `.atl/` owned dotdirs
- * while skipping local workspaces (`Anti rats/`) and agent dotdirs.
+ * while skipping excluded catalog directories and agent dotdirs.
  */
 function walkCatalogFiles(dir, out = []) {
   try {
@@ -339,7 +346,7 @@ const SKILL_LOCAL_PREFIXES = ["references/", "scripts/", "assets/", "docs/"];
  * Directories excluded from every catalog walk: VCS metadata, dependencies,
  * the vendored addon mirror, and shared non-skill resources.
  */
-const EXCLUDED_DIR_NAMES = new Set([".git", "node_modules", "gentle-ai-dsh", "_shared", "Anti rats"]);
+const EXCLUDED_DIR_NAMES = EXCLUDED_DIRS;
 
 /**
  * Dot-directories owned by this catalog (validated like any other path).
@@ -570,7 +577,7 @@ export function runDoctorSuite(root = REPO_ROOT, options = {}) {
         results.push({ ...entryBase(check), pass: true, summary: res.summary });
       } else {
         totalFailed++;
-        results.push({ ...entryBase(check), pass: false, cause: res.cause });
+        results.push({ ...entryBase(check), pass: false, cause: res.cause, ...(check.fix ? { fix: check.fix } : {}) });
       }
       continue;
     }
@@ -608,7 +615,7 @@ export function runDoctorSuite(root = REPO_ROOT, options = {}) {
       results.push({ ...entryBase(check), pass: true, summary: evaluated.summary });
     } else {
       totalFailed++;
-      results.push({ ...entryBase(check), pass: false, cause: evaluated.cause });
+      results.push({ ...entryBase(check), pass: false, cause: evaluated.cause, ...(check.fix ? { fix: check.fix } : {}) });
     }
   }
 
@@ -689,6 +696,7 @@ if (process.argv[1] && resolve(process.argv[1]) === resolve(__filename)) {
         console.log(`  ✅ [${c.id}] ${c.name} — ${c.summary || "PASS"}${scope}`);
       } else {
         console.log(`  ❌ [${c.id}] ${c.name} — ${c.cause || "FAIL"}${scope}`);
+        if (c.fix) console.log(`     Fix: ${c.fix}`);
       }
     }
     console.log(`\n📊 Summary: ${result.passed}/${result.totalChecks} checks passed · ${result.failed} failed\n`);

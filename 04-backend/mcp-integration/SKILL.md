@@ -126,6 +126,7 @@ Per [NSA MCP Security Guidance](https://www.nsa.gov/Portals/75/documents/Cyberse
 
 ## 📚 References
 
+- [`../../03-ai-ml/mcp-code-mode/SKILL.md`](../../03-ai-ml/mcp-code-mode/SKILL.md) — Use when connecting `> 2` MCP servers or `>= 20` tools to cut schema/loop token bloat via typed code execution (`-98%` tokens).
 - [MCP Official Spec](https://modelcontextprotocol.io)
 - [MCP Security Best Practices](https://modelcontextprotocol.io/docs/tutorials/security/security_best_practices)
 - [NSA MCP Security Guidance](https://www.nsa.gov/Portals/75/documents/Cybersecurity/CSI_MCP_SECURITY.pdf)

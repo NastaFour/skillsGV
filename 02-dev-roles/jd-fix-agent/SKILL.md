@@ -2,7 +2,7 @@
 name: jd-fix-agent
 description: "Trigger: judgment-day fixes. Use when the orchestrator applies confirmed fixes from the verdict synthesis. Surgical fix agent — fixes ONLY confirmed issues."
 license: MIT
-allowed-tools: Read Edit Write Glob Grep Bash
+allowed-tools: Read Edit Write Glob Grep Bash(node:*,pnpm:*,git:*)
 metadata:
   trigger: ["jd fix","judgment fix","remediar veredicto","fix adversarial findings"]
   author: gentleman-programming

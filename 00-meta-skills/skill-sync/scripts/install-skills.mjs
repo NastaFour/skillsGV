@@ -47,6 +47,7 @@ const __dirname = dirname(__filename);
 const CATALOG_ROOT = resolve(__dirname, "../../..");
 
 import { injectKernel, removeKernel, guardGitignore, unguardGitignore, detectVariant, summarizeKernel, collectKernelOwned } from "../../../_shared/kernel-inject.mjs";
+import { emitHarnessConfig, removeHarnessConfig, rollbackHarnessConfig, HARNESS_SETTINGS_REL } from "../../../_shared/harness-config.mjs";
 import { walkSkillPaths } from "../../../_shared/catalog-manifest.mjs";
 
 const args = process.argv.slice(2);
@@ -60,8 +61,12 @@ let skipDetect = false;
 let doUninstall = false;
 let doRollback = false;
 let noKernel = false;
+let emitHarness = false;
+let verbose = false;
+let modelTier = "frontier";
 let skipDeprecated = true;
-let selectedTier = "full";
+let pruneDeprecated = true;
+let selectedTier = "core";
 let tierExplicit = false;
 
 for (let i = 0; i < args.length; i++) {
@@ -87,8 +92,19 @@ for (let i = 0; i < args.length; i++) {
   else if (a === "--uninstall") doUninstall = true;
   else if (a === "--rollback") doRollback = true;
   else if (a === "--no-kernel") noKernel = true;
-  else if (a === "--include-deprecated") skipDeprecated = false;
+  else if (a === "--emit-harness-config") emitHarness = true;
+  else if (a === "--verbose" || a === "-v") verbose = true;
+  else if (a === "--model-tier") {
+    const val = args[++i]?.toLowerCase();
+    if (!["frontier", "small"].includes(val)) {
+      console.error(`Invalid --model-tier: ${val}. Must be one of: frontier, small`);
+      process.exit(2);
+    }
+    modelTier = val;
+  } else if (a === "--include-deprecated") skipDeprecated = false;
   else if (a === "--skip-deprecated") skipDeprecated = true;
+  else if (a === "--prune-deprecated") pruneDeprecated = true;
+  else if (a === "--keep-deprecated") pruneDeprecated = false;
   else if (a === "--tier") {
     const val = args[++i]?.toLowerCase();
     if (!["core", "extended", "full"].includes(val)) {
@@ -234,9 +250,17 @@ Options:
                         state, removes files that were new). Registered in manifest history.
   --no-kernel          Skip the activation layer (kernel injection + .gitignore guard)
                         on project installs.
+  --emit-harness-config Opt-in: merge universal destructive deny rules into
+                        .claude/settings.local.json (project + claude-code only).
+  --model-tier <name>  Kernel preset: frontier or small (default: frontier)
+                        frontier: concise invariants, evidence-gated [Beyond-Baseline]
+                        small: explicit checklists, <=3 skills/turn, strict floor (no overrides)
+  --verbose, -v        Print per-file details during --dry-run.
   --include-deprecated Include deprecated skills (default: skip deprecated skills)
   --skip-deprecated    Skip deprecated skills during installation (default)
-  --tier <name>        Install tier: core, extended, or full (default: full)
+  --prune-deprecated   Remove previously owned skills that are now deprecated (default)
+  --keep-deprecated    Retain previously installed deprecated skills on disk
+  --tier <name>        Install tier: core, extended, or full (default: core)
                         core: ~35 foundational skills (ODD harness, quality, testing, UI, essential stack)
                         extended: core + dev roles, frameworks & extra tools (~100 skills)
                         full: all skills in catalog
@@ -248,10 +272,10 @@ Examples:
   node install-skills.mjs
 
   # Install into a project for Claude Code and Cursor only
-  node install-skills.mjs --target "C:\\\\trabajos\\\\superapp" --tool claude-code --tool cursor
+  node install-skills.mjs --target "/path/to/my-app" --tool claude-code --tool cursor
 
   # Use symlinks for live editing
-  node install-skills.mjs --target "C:\\\\trabajos\\\\superapp" --symlink
+  node install-skills.mjs --target "/path/to/my-app" --symlink
 
   # Preview what would happen
   node install-skills.mjs --dry-run
@@ -313,7 +337,7 @@ function collectSkills(root) {
     if (skipDeprecated && (deprecatedSet.has(skillName) || (fmMatch && /\bdeprecated:\s*"?true"?/i.test(fmMatch[1])))) {
       continue;
     }
-    if (selectedTier !== "full") {
+    if (selectedTier !== "full" && (!onlySkills || tierExplicit)) {
       // Tier-0 kernel skills always install, regardless of the --tier rank
       // filter: the bootstrap kernel must never be silently omitted.
       if (!tier0Set.has(skillName)) {
@@ -408,6 +432,7 @@ function emptyManifest(mode) {
     mode,
     entries: [],
     kernel: null,
+    harnessConfig: null,
     previousGenerations: [],
     history: [],
   };
@@ -426,10 +451,12 @@ function installSkillTracked(srcSkillDir, destSkillsDir, generation, entriesAcc)
   const isShared = skillName === "_shared";
   const dest = join(destSkillsDir, skillName);
   if (dryRun) {
-    for (const f of walkFiles(srcSkillDir)) {
-      if (f.symlink || (isShared && EXCLUDED_SHARED_FILES.has(f.rel))) continue; // source symlinks are never dereferenced into owned copies
-      const d = join(dest, f.rel);
-      console.log(`  [dry-run] ${existsSync(d) ? "overwrite" : "create"} ${d}`);
+    if (verbose) {
+      for (const f of walkFiles(srcSkillDir)) {
+        if (f.symlink || (isShared && EXCLUDED_SHARED_FILES.has(f.rel))) continue; // source symlinks are never dereferenced into owned copies
+        const d = join(dest, f.rel);
+        console.log(`  [dry-run] ${existsSync(d) ? "overwrite" : "create"} ${d}`);
+      }
     }
     return;
   }
@@ -469,26 +496,75 @@ function installSkillTracked(srcSkillDir, destSkillsDir, generation, entriesAcc)
   console.log(`  ✅ copied: ${skillName} (${files.length} files owned)`);
 }
 
+function collectDeprecatedNames(root) {
+  const deprecatedNames = new Set();
+  const catalogPath = join(root, "catalog.json");
+  if (existsSync(catalogPath)) {
+    try {
+      const cat = JSON.parse(readFileSync(catalogPath, "utf8"));
+      for (const s of cat.skills || []) {
+        if (s.deprecated === true) deprecatedNames.add(s.name);
+      }
+    } catch {}
+  }
+  for (const rel of walkSkillPaths(root)) {
+    try {
+      const content = readFileSync(join(root, rel), "utf8");
+      const fmMatch = content.match(/^---\r?\n([\s\S]*?)\r?\n---/);
+      if (fmMatch && /\bdeprecated:\s*"?true"?/i.test(fmMatch[1])) {
+        deprecatedNames.add(basename(dirname(join(root, rel))));
+      }
+    } catch {}
+  }
+  return deprecatedNames;
+}
+
+function pruneOwnedDeprecated(installPath, mf, deprecatedNames) {
+  if (!mf || deprecatedNames.size === 0) return;
+  const owned = collectOwned(mf);
+  const stats = { removed: 0, retained: [] };
+  const removedPaths = [];
+  const prefix = installPath + sep;
+  for (const entry of owned) {
+    if (!entry.dest || !entry.dest.startsWith(prefix)) continue;
+    const relSkill = entry.dest.slice(prefix.length).split(sep)[0];
+    if (!deprecatedNames.has(relSkill)) continue;
+    if (dryRun) {
+      console.log(`  [dry-run] prune deprecated owned entry: ${entry.dest}`);
+    } else {
+      removeFileOwned(entry, stats, "pruned-deprecated");
+      removedPaths.push(entry.dest);
+    }
+  }
+  if (!dryRun && removedPaths.length > 0) {
+    pruneEmptyDirs(parentDirsOf(removedPaths, installPath));
+  }
+}
+
 /** Record a completed run as a new generation in the manifest. */
-function commitGeneration(toolIds, mode, entries, nextGen, kernelRecord = null) {
-  if (dryRun || (entries.length === 0 && !kernelRecord)) return;
+function commitGeneration(toolIds, mode, entries, nextGen, kernelRecord = null, harnessConfigRecord = null) {
+  if (dryRun || (entries.length === 0 && !kernelRecord && !harnessConfigRecord)) return;
   const mf = loadManifest() || emptyManifest(mode);
-  if (mf.generation > 0 && (Array.isArray(mf.entries) && mf.entries.length > 0 || mf.kernel)) {
+  if (mf.generation > 0 && ((Array.isArray(mf.entries) && mf.entries.length > 0) || mf.kernel || mf.harnessConfig)) {
     mf.previousGenerations.push({
       generation: mf.generation,
       ts: mf.ts,
       tool: mf.tool,
       mode: mf.mode,
+      ...(mf.tier ? { tier: mf.tier } : {}),
       entries: mf.entries,
       ...(mf.kernel ? { kernel: mf.kernel } : {}),
+      ...(mf.harnessConfig ? { harnessConfig: mf.harnessConfig } : {}),
     });
   }
   mf.generation = nextGen;
   mf.ts = new Date().toISOString();
   mf.tool = toolIds.join("+");
   mf.mode = mode;
+  mf.tier = selectedTier;
   mf.entries = entries;
   mf.kernel = kernelRecord;
+  mf.harnessConfig = harnessConfigRecord;
   saveManifest(mf);
   console.log(`\n🗂️  generation ${mf.generation} recorded in ${MANIFEST_PATH} (${entries.length} files owned)`);
 }
@@ -611,6 +687,7 @@ function cmdUninstall() {
   pruneEmptyDirs(parentDirsOf(stats.removed ? owned.map((o) => o.dest) : [], LIFECYCLE_ROOT));
   let kernelRemoved = 0;
   let kernelCleanupFailed = false;
+  let harnessCleanupFailed = false;
   const kernelUnion = collectKernelOwned(mf);
   if (kernelUnion.length || (mf.kernel && mf.kernel.gitignore)) {
     const kStats = removeKernel(LIFECYCLE_ROOT, { files: kernelUnion });
@@ -626,6 +703,11 @@ function cmdUninstall() {
     );
     if (kStats.retained.length) for (const f of kStats.retained) console.log(`   🔒 retained kernel block: ${f}`);
   }
+  if (mf.harnessConfig) {
+    const hRes = removeHarnessConfig({ target: LIFECYCLE_ROOT, record: mf.harnessConfig });
+    harnessCleanupFailed = Boolean(hRes.failed);
+    console.log(`🛡️  harness config: ${hRes.status} — ${hRes.message}`);
+  }
   mf.history.push({
     type: "uninstall",
     ts: new Date().toISOString(),
@@ -637,7 +719,7 @@ function cmdUninstall() {
   // Uninstall is terminal: drop the install metadata (the manifest and backups
   // contain copies of the user's pre-install files and must not be left behind
   // unguarded once the .gitignore block is gone).
-  if (!kernelCleanupFailed) {
+  if (!kernelCleanupFailed && !harnessCleanupFailed) {
     try {
       rmSync(INSTALL_META_DIR, { recursive: true, force: true });
       console.log(`\n🧹 removed install metadata: ${INSTALL_META_DIR}`);
@@ -647,7 +729,7 @@ function cmdUninstall() {
     }
   } else {
     saveManifest(mf);
-    console.log(`\n⚠️  install metadata kept: kernel cleanup retained or errored entries — resolve them and re-run --uninstall.`);
+    console.log(`\n⚠️  install metadata kept: kernel or harness cleanup retained/errored entries — resolve them and re-run --uninstall.`);
   }
   if (stats.retained.length || stats.foreign.length) {
     console.log(`\n🔒 Retained foreign/user-edited files (${stats.retained.length + stats.foreign.length}):`);
@@ -662,7 +744,7 @@ function cmdRollback() {
     console.error(`❌ No manifest at ${MANIFEST_PATH}; no generation to roll back. Aborting without deleting anything.`);
     process.exit(1);
   }
-  if ((!mf.entries || mf.entries.length === 0) && !mf.kernel) {
+  if ((!mf.entries || mf.entries.length === 0) && !mf.kernel && !mf.harnessConfig) {
     console.log("Nothing to roll back: no active generation in the manifest.");
     return;
   }
@@ -705,6 +787,9 @@ function cmdRollback() {
       const reguard = (mf.previousGenerations || []).length > 0 ? ", then re-guard the restored generation's entries" : "";
       console.log(`  [dry-run] kernel: restore/strip ${mf.kernel.files.length} channel file(s), unguard .gitignore${reguard}`);
     }
+    if (mf.harnessConfig) {
+      console.log(`  [dry-run] harness config: rollback ${mf.harnessConfig.file}`);
+    }
     console.log(`\n✨ Dry-run complete. No changes written.`);
     return;
   }
@@ -718,6 +803,10 @@ function cmdRollback() {
     kernelRestored = kStats.removed;
     console.log(`\n🧠 kernel rollback: ${kStats.restoredBackups} file(s) restored from backup, ${kStats.removed} block(s) cleared; .gitignore: ${gi.status}`);
     if (kStats.retained.length) for (const f of kStats.retained) console.log(`   🔒 retained kernel block: ${f}`);
+  }
+  if (mf.harnessConfig) {
+    const hRes = rollbackHarnessConfig({ target: LIFECYCLE_ROOT, record: mf.harnessConfig, metaDir: INSTALL_META_DIR });
+    console.log(`🛡️  harness config rollback: ${hRes.status} — ${hRes.message}`);
   }
   mf.history.push({
     type: "rollback",
@@ -736,12 +825,14 @@ function cmdRollback() {
     if (prev.mode) mf.mode = prev.mode; // restored generation keeps its own install mode
     mf.entries = prev.entries;
     mf.kernel = prev.kernel || null;
+    mf.harnessConfig = prev.harnessConfig || null;
   } else {
     mf.generation = 0;
     mf.ts = null;
     mf.tool = null;
     mf.entries = [];
     mf.kernel = null;
+    mf.harnessConfig = null;
   }
   // Re-guard the .gitignore to the restored generation's entries (judgment-day
   // round 2: round 1 announced this re-guard but never shipped it — the guard was
@@ -808,7 +899,7 @@ function installSkill(srcSkillDir, destSkillsDir, generation, entriesAcc) {
   const dest = join(destSkillsDir, skillName);
   if (useSymlink) {
     if (dryRun) {
-      console.log(`  [dry-run] ${srcSkillDir} -> ${dest}`);
+      if (verbose) console.log(`  [dry-run] ${srcSkillDir} -> ${dest}`);
       return;
     }
     let prevState = "new";
@@ -864,14 +955,20 @@ function main() {
         }
       });
 
+  const validToolIds = new Set(AGENT_TARGETS.map((t) => t.id));
+  const unknownTools = tools.filter((id) => !validToolIds.has(id));
+  if (unknownTools.length > 0) {
+    console.error(`❌ Unknown --tool id(s): ${unknownTools.join(", ")}. Valid ids: ${[...validToolIds].join(", ")}`);
+    process.exit(2);
+  }
   const filtered = tools.length ? AGENT_TARGETS.filter((t) => tools.includes(t.id)) : detected;
   if (filtered.length === 0) {
-    console.log("❌ No matching tools detected.");
+    console.error("❌ No matching tools detected.");
     if (tools.length === 0) {
-      console.log("   Use --all-tools to install for all known tools.");
-      console.log("   Or specify --tool <id> for a specific tool.");
+      console.error("   Use --all-tools to install for all known tools.");
+      console.error("   Or specify --tool <id> for a specific tool.");
     }
-    process.exit(0);
+    process.exit(1);
   }
 
   const currentMf = loadManifest();
@@ -883,10 +980,16 @@ function main() {
   const skills = collectSkills(CATALOG_ROOT);
   console.log(`📚 Found ${skills.length} skills in catalog${selectedTier !== "full" ? ` (tier: ${selectedTier})` : ""}${onlyCategories ? ` (filtered to: ${onlyCategories.join(", ")})` : ""}\n`);
 
+  const deprecatedNames = skipDeprecated && pruneDeprecated ? collectDeprecatedNames(CATALOG_ROOT) : new Set();
+
   for (const agent of filtered) {
     const installPath = target ? agent.projectInstallPath(target) : agent.globalInstallPath(home);
     console.log(`\n→ ${agent.name}${target ? ` (project: ${target})` : " (global)"}`);
     console.log(`  target: ${installPath}`);
+
+    if (skipDeprecated && pruneDeprecated && currentMf) {
+      pruneOwnedDeprecated(installPath, currentMf, deprecatedNames);
+    }
 
     if (!dryRun && !existsSync(dirname(installPath))) {
       try {
@@ -906,15 +1009,21 @@ function main() {
       }
     }
 
+    if (dryRun && !verbose) {
+      console.log(`  [dry-run] planned: ${skills.length} skill(s) (${useSymlink ? "symlink" : "copy"})${!useSymlink ? " + _shared" : ""}`);
+    }
+
     if (!useSymlink) {
       const sharedSrc = join(CATALOG_ROOT, "_shared");
       if (existsSync(sharedSrc)) {
         const sharedDest = join(installPath, "_shared");
         if (dryRun) {
-          for (const f of walkFiles(sharedSrc)) {
-            if (f.symlink || EXCLUDED_SHARED_FILES.has(f.rel)) continue;
-            const d = join(sharedDest, f.rel);
-            console.log(`  [dry-run] ${existsSync(d) ? "overwrite" : "create"} ${d}`);
+          if (verbose) {
+            for (const f of walkFiles(sharedSrc)) {
+              if (f.symlink || EXCLUDED_SHARED_FILES.has(f.rel)) continue;
+              const d = join(sharedDest, f.rel);
+              console.log(`  [dry-run] ${existsSync(d) ? "overwrite" : "create"} ${d}`);
+            }
           }
         } else {
           installSkillTracked(sharedSrc, installPath, nextGen, entriesAcc);
@@ -934,13 +1043,14 @@ function injectActivationLayer({ target, filtered, home, nextGen, dryRun }) {
       root: target,
       agentIds: filtered.map((a) => a.id),
       variant,
+      modelTier,
       catalogRoot: CATALOG_ROOT,
       dryRun,
       backupFn,
     });
     const giResult = guardGitignore({ root: target, skillDirs, dryRun });
-    const kernelRecord = dryRun ? null : summarizeKernel(variant, injectResults, giResult);
-    console.log(`\n🧠 Activation kernel (${variant})${dryRun ? " — dry-run preview" : " →"}`);
+    const kernelRecord = dryRun ? null : summarizeKernel(variant, injectResults, giResult, modelTier);
+    console.log(`\n🧠 Activation kernel (${variant}, model-tier: ${modelTier})${dryRun ? " — dry-run preview" : " →"}`);
     for (const r of injectResults) {
       const icon =
         r.status === "injected" || r.status === "create" ? "✨" : r.status === "updated" || r.status === "update" ? "♻️" : r.status === "error" ? "❌" : "✔️";
@@ -997,8 +1107,26 @@ function verifyActivation(target, injectResults, dryRun) {
     console.log(`\n🧠 Activation kernel skipped (--no-kernel).`);
   }
 
+  let harnessConfigRecord = null;
+  if (emitHarness && target) {
+    const hBackup = (f) => backupPrevFile(f, nextGen, "harness-config");
+    const hRes = emitHarnessConfig({
+      target,
+      agentIds: filtered.map((a) => a.id),
+      dryRun,
+      backupFn: hBackup,
+    });
+    harnessConfigRecord = dryRun ? null : hRes.record;
+    console.log(`\n🛡️  Harness config [${hRes.status}]${dryRun ? " (dry-run)" : ""}: ${hRes.message}`);
+    if (!dryRun && (hRes.status === "created" || hRes.status === "updated")) {
+      guardGitignore({ root: target, skillDirs: [HARNESS_SETTINGS_REL], dryRun: false });
+    }
+  } else if (emitHarness && !target) {
+    console.log(`\n🛡️  Harness config skipped (global install; pass --target <dir> to apply locally).`);
+  }
+
   if (dryRun) {
-    console.log(`\n✨ Dry-run plan complete (create/overwrite lines above). No changes written.`);
+    console.log(`\n✨ Dry-run plan complete${verbose ? "" : " (pass --verbose for per-file lines)"}. No changes written.`);
     return;
   }
 
@@ -1007,7 +1135,8 @@ function verifyActivation(target, injectResults, dryRun) {
     useSymlink ? "symlink" : "copy",
     entriesAcc,
     nextGen,
-    kernelRecord
+    kernelRecord,
+    harnessConfigRecord
   );
   console.log(`\n✨ Done. Restart your AI tools to load the new skills.`);
 }

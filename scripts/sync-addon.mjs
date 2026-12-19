@@ -13,7 +13,7 @@
  *   3. `_shared/**` union: every canonical `_shared` file exists in the mirror
  *      with byte-identical content; mirror-only `_shared` files are allowed
  *      (curated addon extras) and are never removed.
- * - --write: mechanically synchronizes all 210 canonical skills to gentle-ai-dsh/skills/,
+ * - --write: mechanically synchronizes all canonical skills to gentle-ai-dsh/skills/,
  *   removing extra/orphan files and skill-like orphan directories, and copies every
  *   canonical `_shared` file to the mirror (union), achieving byte parity. Mirror-only
  *   `_shared` files are kept.

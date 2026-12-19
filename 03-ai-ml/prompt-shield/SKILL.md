@@ -9,7 +9,7 @@ metadata:
   tier: "extended"
   version: "1.0.0"
   category: cybersecurity-defense
-  trigger: ["prompt-shield", "prompt shield", "/prompt-shield", "safe_read", "safe read", "quarantine prompt injection", "homoglyph scan", "indirect prompt injection scanner", "indirect prompt injection", "auditar repositorio", "escanear inyeccion"]
+  trigger: ["prompt-shield", "prompt shield", "/prompt-shield", "safe_read", "safe read", "quarantine prompt injection", "homoglyph scan", "indirect prompt injection scanner", "indirect prompt injection", "untrusted third-party repository", "auditar repositorio", "escanear inyeccion"]
   scope: [global, project]
   owasp-mapping: "LLM01:2026, LLM02:2026, LLM03:2026, LLM04:2026, LLM08:2026, LLM10:2026"
 ---

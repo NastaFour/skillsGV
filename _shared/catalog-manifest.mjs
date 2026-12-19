@@ -43,7 +43,7 @@ const __dirname = dirname(fileURLToPath(import.meta.url));
 export const REPO_ROOT = resolve(__dirname, "..");
 
 /** Directories that are never part of the skill catalog (mirrors the validator). */
-export const EXCLUDED_DIRS = new Set(["gentle-ai-dsh", "_shared", "node_modules", ".git", "Anti rats"]);
+export const EXCLUDED_DIRS = new Set(["gentle-ai-dsh", "_shared", "node_modules", ".git"]);
 
 /** Top-level category folders (`00-`..`12-`) and explicit root-level skill allowlist. */
 export const CATALOG_CATEGORY_RE = /^\d{2}-[a-z0-9-]+$/;
@@ -60,9 +60,9 @@ export const isExcludedDirName = (name) =>
 const INDEX_TABLE_HEADER = /^\|\s*Skill\s*\|\s*Path\s*\|\s*$/;
 const SKILLS_ROW = /^\|\s*([a-z0-9-]+)\s*\|\s*\[([^\]]+)\]\(([^)]+)\)\s*(.*?)\s*\|\s*$/;
 const SECTION_HEADING = /^## (.+?)\s*$/;
-const AGENTS_TABLE_HEADER = /^\|\s*Categoría\s*\|\s*Path\s*\|\s*Skills\s*\|\s*$/;
+const AGENTS_TABLE_HEADER = /^\|\s*(?:Categoría|Category)\s*\|\s*Path\s*\|\s*Skills\s*\|\s*$/;
 const AGENTS_ROW = /^\|\s*(.+?)\s*\|\s*`([a-z0-9-]+)\/`\s*\|\s*(.*?)\s*\|\s*$/;
-const COUNT_PROSE = /Catálogo de \*\*(\d+) skills\*\*/;
+const COUNT_PROSE = /(?:Catálogo de|Catalog of) \*\*(\d+) skills\*\*/;
 
 const toPosix = (p) => p.replace(/\\/g, "/");
 
@@ -88,7 +88,7 @@ const linesWithEol = (text) => text.split(/(?<=\n)/);
 /**
  * Relative POSIX paths of every catalog SKILL.md (sorted), excluding
  * `_shared/`, `gentle-ai-dsh/`, `node_modules/`, `.git/`, dot-directories,
- * `Anti rats/`, and `copia-de-seguridad*` directories. When walking the repo
+ * and `copia-de-seguridad*` directories. When walking the repo
  * catalog root (`REPO_ROOT` or `isCatalogRoot: true`), top-level descent is
  * restricted to numbered category folders (`00-`..`12-`) plus `ROOT_SKILL_ALLOWLIST`.
  */

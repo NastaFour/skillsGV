@@ -1,6 +1,6 @@
 # SKILLS.md — Índice de Skills · Portable 2026 (pnpm)
 
-Catálogo de **259 skills** compatible con [agentskills.io](https://agentskills.io/specification), Claude Code, Cursor, OpenCode, Copilot, Codex, Gemini CLI, Antigravity, Kiro, Windsurf y DeepSeek IDE. Agnóstico al proyecto: las skills se aplican a cualquier monorepo pnpm. Incluye metodologías adaptadas con permiso de [Anthropic `skills`](https://github.com/anthropics/skills), [Vercel Labs `agent-skills`](https://github.com/vercel-labs/agent-skills), [obra `superpowers`](https://github.com/obra/superpowers) y [Gentleman Programming](https://github.com/Gentleman-Programming) (Engram, gentle-ai, GGA, Gentleman.Dots, gentleman-skills).
+Catálogo de **261 skills** compatible con [agentskills.io](https://agentskills.io/specification), Claude Code, Cursor, OpenCode, Copilot, Codex, Gemini CLI, Antigravity, Kiro, Windsurf y DeepSeek IDE. Agnóstico al proyecto: las skills se aplican a cualquier monorepo pnpm. Incluye metodologías adaptadas con permiso de [Anthropic `skills`](https://github.com/anthropics/skills), [Vercel Labs `agent-skills`](https://github.com/vercel-labs/agent-skills), [obra `superpowers`](https://github.com/obra/superpowers) y [Gentleman Programming](https://github.com/Gentleman-Programming) (Engram, gentle-ai, GGA, Gentleman.Dots, gentleman-skills).
 
 > **Convención pnpm-only**: `npm`/`npx` están rechazados en todo el catálogo. Usar `pnpm` para instalar y correr scripts, y `pnpm dlx` como reemplazo de `npx`. El validador (`validate-skills.mjs --strict`) marca toda mención como ERROR salvo excepción documentada vía frontmatter `allows-npm`. El directorio `gentle-ai-dsh/` (addon DeepSeek Harness) es un bundle vendored y no forma parte de este índice.
 
@@ -33,8 +33,8 @@ Catálogo de **259 skills** compatible con [agentskills.io](https://agentskills.
 | skill-harvest | [00-meta-skills/skill-harvest/SKILL.md](00-meta-skills/skill-harvest/SKILL.md) ← post-project: draft new-skill proposals into _inbox from Engram, never auto-create |
 | gentle-orchestrator | [00-meta-skills/gentle-orchestrator/SKILL.md](00-meta-skills/gentle-orchestrator/SKILL.md) ← coordinator: delegation rules + 23-agent roster + retry-on-failure |
 | catalog-doctor | [00-meta-skills/catalog-doctor/SKILL.md](00-meta-skills/catalog-doctor/SKILL.md) ← Run unified catalog diagnostic checks: validate --strict, install dry-run, load… |
-| skill-spector | [00-meta-skills/skill-spector/SKILL.md](00-meta-skills/skill-spector/SKILL.md) ← Auditoría de seguridad y análisis estático para skills de agentes según Hermes… |
-| odd-workflow | [00-meta-skills/odd-workflow/SKILL.md](00-meta-skills/odd-workflow/SKILL.md) ← Use when executing development under Gentle-AI 5.0.0 Organic Driven Development… |
+| skill-spector | [00-meta-skills/skill-spector/SKILL.md](00-meta-skills/skill-spector/SKILL.md) ← Static security audit for agent skills inspired by Hermes #13 and SkillSpector… |
+| odd-workflow | [00-meta-skills/odd-workflow/SKILL.md](00-meta-skills/odd-workflow/SKILL.md) ← Use when executing development under Gentle-AI 5.3.0 Organic Driven Development… |
 | skill-distiller | [00-meta-skills/skill-distiller/SKILL.md](00-meta-skills/skill-distiller/SKILL.md) ← Analyzes an external project workspace to discover applicable catalog skills an… |
 | codegraph-intelligence | [00-meta-skills/codegraph-intelligence/SKILL.md](00-meta-skills/codegraph-intelligence/SKILL.md) ← Use when answering structural, architectural, call-flow, dependency, symbol-ref… |
 
@@ -43,8 +43,8 @@ Catálogo de **259 skills** compatible con [agentskills.io](https://agentskills.
 | Skill | Path |
 |---|---|
 | cognitive-doc-design | [01-planning-process/cognitive-doc-design/SKILL.md](01-planning-process/cognitive-doc-design/SKILL.md) ← diseño de documentación técnica y guías reduciendo carga cognitiva |
-| project-tracker | [01-planning-process/project-tracker/SKILL.md](01-planning-process/project-tracker/SKILL.md) ← Maintain a strict, minimal-token context of the project's state, constraints, a… |
-| tech-stack-advisor | [01-planning-process/tech-stack-advisor/SKILL.md](01-planning-process/tech-stack-advisor/SKILL.md) ← Autonomously select the optimal technology stack for a new project or feature b… |
+| project-tracker | [01-planning-process/project-tracker/SKILL.md](01-planning-process/project-tracker/SKILL.md) ← Maintain a concise, minimal-token project ledger (`PROJECT_TRACKER.md`) for mul… |
+| tech-stack-advisor | [01-planning-process/tech-stack-advisor/SKILL.md](01-planning-process/tech-stack-advisor/SKILL.md) ← Select and justify a pragmatic technology stack aligned with project requiremen… |
 | application-workflow | [01-planning-process/application-workflow/SKILL.md](01-planning-process/application-workflow/SKILL.md) ← Fullstack business-logic and architecture orchestrator |
 | master-prompt | [01-planning-process/master-prompt/SKILL.md](01-planning-process/master-prompt/SKILL.md) ← Master prompt template to generate autonomous Expo Go mobile demo applications |
 | agents | [01-planning-process/agents/SKILL.md](01-planning-process/agents/SKILL.md) ← Orchestration guide for a team of 9 specialized virtual agents in the applicati… |
@@ -72,7 +72,7 @@ Catálogo de **259 skills** compatible con [agentskills.io](https://agentskills.
 | Skill | Path |
 |---|---|
 | architecture-designer | [02-dev-roles/architecture-designer/SKILL.md](02-dev-roles/architecture-designer/SKILL.md) ← Generates the canonical TRD.md (Technical Requirements Document): module archit… |
-| code-reviewer | [02-dev-roles/code-reviewer/SKILL.md](02-dev-roles/code-reviewer/SKILL.md) ← Conduct a rigorous, causal code review using the 4R Framework, Gentle-AI 5.0.0… |
+| code-reviewer | [02-dev-roles/code-reviewer/SKILL.md](02-dev-roles/code-reviewer/SKILL.md) ← Conduct a rigorous, causal code review using the 4R Framework, Gentle-AI 5.3.0… |
 | dod-checker | [02-dev-roles/dod-checker/SKILL.md](02-dev-roles/dod-checker/SKILL.md) ← Act as the strict Gatekeeper for the Definition of Done (DoD) |
 | expert-debugger | [02-dev-roles/expert-debugger/SKILL.md](02-dev-roles/expert-debugger/SKILL.md) ← DEPRECATED. Use systematic-debugging instead. |
 | security-audit | [02-dev-roles/security-audit/SKILL.md](02-dev-roles/security-audit/SKILL.md) ← Act as an Application Security (AppSec) Auditor executing OWASP 2026 Web/API/LL… |
@@ -121,6 +121,7 @@ Catálogo de **259 skills** compatible con [agentskills.io](https://agentskills.
 | multimodal-ai-pipelines | [03-ai-ml/multimodal-ai-pipelines/SKILL.md](03-ai-ml/multimodal-ai-pipelines/SKILL.md) ← Use when building applications that process images, PDFs, screenshots, audio st… |
 | rag-knowledge-systems | [03-ai-ml/rag-knowledge-systems/SKILL.md](03-ai-ml/rag-knowledge-systems/SKILL.md) ← Use when designing or optimizing RAG pipelines, document chunking, hybrid BM25… |
 | prompt-shield | [03-ai-ml/prompt-shield/SKILL.md](03-ai-ml/prompt-shield/SKILL.md) ← Enforces a strict read-only security quarantine and canonical de-obfuscation pi… |
+| mcp-code-mode | [03-ai-ml/mcp-code-mode/SKILL.md](03-ai-ml/mcp-code-mode/SKILL.md) ← Anthropic/Cloudflare Code Execution with MCP pattern (up to ~98% token reductio… |
 
 ## 04-backend
 
@@ -219,6 +220,7 @@ Catálogo de **259 skills** compatible con [agentskills.io](https://agentskills.
 | ui-diff | [05-frontend/ui-diff/SKILL.md](05-frontend/ui-diff/SKILL.md) ← visual regression, DOM geometry & 2x2 contact sheet |
 | kotlin-android-compose | [05-frontend/kotlin-android-compose/SKILL.md](05-frontend/kotlin-android-compose/SKILL.md) ← Official Google Android Jetpack Compose performance, layout, UI correctness, an… |
 | swiftui-native | [05-frontend/swiftui-native/SKILL.md](05-frontend/swiftui-native/SKILL.md) ← Apple-platform native UI and state architecture for SwiftUI (iOS, iPadOS, macOS… |
+| apple-hig-liquid-glass | [05-frontend/apple-hig-liquid-glass/SKILL.md](05-frontend/apple-hig-liquid-glass/SKILL.md) ← Apple Human Interface Guidelines & Liquid Glass optical design system for web a… |
 
 ## 06-code-quality
 

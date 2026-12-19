@@ -297,17 +297,18 @@ export function buildPhasePlan(scoredEntries, validSkillNames) {
 
 if (isCliEntry) {
 const args = process.argv.slice(2);
-let query = null, diffLines = null, jsonOut = false, turnCache = null, phasePlanFlag = false, requestedPhase = null;
+let query = null, diffLines = null, jsonOut = false, turnCache = null, noTurnCache = process.env.SKILLS_ROUTER_NO_CACHE === "1", phasePlanFlag = false, requestedPhase = null;
 for (let i = 0; i < args.length; i++) {
   if (args[i] === "--") continue;
   if (args[i] === "--query") query = args[++i];
   else if (args[i] === "--diff") diffLines = parseInt(args[++i], 10);
   else if (args[i] === "--json") jsonOut = true;
   else if (args[i] === "--turn-cache") turnCache = args[++i];
+  else if (args[i] === "--no-turn-cache") noTurnCache = true;
   else if (args[i] === "--phase-plan") phasePlanFlag = true;
   else if (args[i] === "--phase") requestedPhase = normalizePhaseArg(args[++i]);
   else if (args[i] === "--help" || args[i] === "-h") {
-    console.log("Usage: skill-router.mjs --query \"<text>\" [--diff <n>] [--json] [--phase-plan] [--phase <1|2a|2b|3a|3b>] [--turn-cache <path>]");
+    console.log("Usage: skill-router.mjs --query \"<text>\" [--diff <n>] [--json] [--phase-plan] [--phase <1|2a|2b|3a|3b>] [--turn-cache <path>] [--no-turn-cache]");
     process.exit(0);
   }
 }
@@ -367,6 +368,18 @@ for (const s of index) {
       matchedTriggers.push(tLower);
     }
   }
+  // Direct skill-name match boost (hyphenated names only e.g. "tailwind-4" or "emil kowalski")
+  // Never boost common single-word skill names like "implement", "research", or "teach".
+  const nameRaw = normalizeText(s.name).trim();
+  const nameSpaced = nameRaw.replace(/-/g, " ");
+  if (
+    nameRaw.includes("-") &&
+    (buildWordBoundaryRegex(nameRaw).test(qLower) || buildWordBoundaryRegex(nameSpaced).test(qLower))
+  ) {
+    triggerScore += 2.0;
+    exactHit = true;
+    if (!matchedTriggers.includes(nameRaw)) matchedTriggers.push(nameRaw);
+  }
   // Description keyword overlap (subordinate — caps confidence <1.0)
   const descLower = normalizeText(s.desc);
   const queryNouns = qLower
@@ -424,6 +437,7 @@ if (overlapGroups.length > 0 && scored.length > 0) {
   const top4Names = new Set(scored.slice(0, 4).map((s) => s.name));
   const leader = scored[0];
   for (const group of overlapGroups) {
+    if (!group.canonical) continue;
     const members = group.members || [];
     // De-tie only when the group actually leads the routing: the current top-1
     // candidate must be a member of the group. Otherwise the members sitting in
@@ -541,10 +555,18 @@ if (isBackendTask && validSkillNames.has("backend-driven")) {
   }
 }
 
+const REVIEW_INTENT_RE = /\b(audit|review|critique|revis[ae]|evalua|slop|deslop|check|wcag|a11y|accesibilidad)\b/i;
+const suppressWeakCritics = isUiTask && !requestedPhase && !REVIEW_INTENT_RE.test(qLower);
+const scoreByName = new Map(scored.map((entry) => [entry.name, entry]));
 const baseSlice = distinctExact.length >= 4 ? Math.min(distinctExact.length - 1, 4) : 2;
 const secondarySliceCount = (isUiTask || isBackendTask) ? Math.max(baseSlice, 3) : baseSlice;
 let tier1toLoad = [...new Set(primary ? [primary, ...secondary.slice(0, secondarySliceCount)] : secondary.slice(0, (isUiTask || isBackendTask) ? 4 : 3))]
   .filter((name) => !TIER0_SKILLS.has(name))
+  .filter((name) => {
+    if (!suppressWeakCritics) return true;
+    if (!PHASE3_CRITIC_ONLY_SKILLS.has(name)) return true;
+    return (scoreByName.get(name)?.triggerScore || 0) >= 1;
+  })
   .slice(0, 5);
 if (isUiTask && validSkillNames.has("design-driven") && !tier1toLoad.includes("design-driven")) {
   if (tier1toLoad.length < 5) tier1toLoad.push("design-driven");
@@ -603,25 +625,27 @@ if (!validation.ok) {
 }
 
 // Write workspace-scoped turn cache so skills-loader --check can read it
-const turnCacheFile = getTurnCachePath(process.cwd(), turnCache);
-try {
-  writeFileSync(
-    turnCacheFile,
-    JSON.stringify(
-      {
-        query,
-        diffLines,
-        tier1: output.tier1toLoad,
-        primary: output.primary,
-        ts: Date.now(),
-      },
-      null,
-      2
-    ),
-    "utf8"
-  );
-} catch {
-  // Gracefully ignore write failures in read-only / restricted environments
+if (!noTurnCache) {
+  const turnCacheFile = getTurnCachePath(process.cwd(), turnCache);
+  try {
+    writeFileSync(
+      turnCacheFile,
+      JSON.stringify(
+        {
+          query,
+          diffLines,
+          tier1: output.tier1toLoad,
+          primary: output.primary,
+          ts: Date.now(),
+        },
+        null,
+        2
+      ),
+      "utf8"
+    );
+  } catch {
+    // Gracefully ignore write failures in read-only / restricted environments
+  }
 }
 
 if (jsonOut) console.log(JSON.stringify(output, null, 2));
@@ -632,9 +656,12 @@ else {
   console.log(`  Secondary:   [${secondary.join(", ")}]`);
   console.log(`  Confidence:  ${output.confidence}`);
   console.log(`  isUiTask:    ${isUiTask}`);
+  console.log(`  isBackendTask: ${output.isBackendTask}`);
+  console.log(`  structured:  ${output.suggestsStructuredFlow}`);
   console.log(`  trivial:     ${trivial}`);
   console.log(`  skipJD:      ${skipJudgmentDay}`);
   if (deprecatedHit) console.log(`  deprecatedHit: ${deprecatedHit} -> redirect to ${primary}`);
+  if (output.phasePlan) console.log(`  phasePlan:   ${JSON.stringify(output.phasePlan)}`);
   console.log(`  Tier1 load:  [${tier1toLoad.join(", ")}]`);
 }
 }

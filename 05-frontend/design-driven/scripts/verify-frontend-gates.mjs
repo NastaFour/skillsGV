@@ -469,8 +469,12 @@ function main() {
   ];
 
   const scriptResults = [];
+  const notApplicable = [];
   for (const item of plan) {
-    if (!item.run) continue;
+    if (!item.run) {
+      notApplicable.push(item.name);
+      continue;
+    }
     const scriptPath = resolveSiblingScript(item.category, item.skill, item.file);
     if (!scriptPath) {
       scriptResults.push({ name: item.name, status: "skipped", reason: "not installed", errors: 0, warnings: 0, info: 0, issues: [] });
@@ -572,6 +576,7 @@ function main() {
       info: totalInfo,
     },
     scripts: scriptResults,
+    notApplicable,
     craftChecks,
     ...(liveAudit ? { liveAudit } : {}),
   };
@@ -606,6 +611,9 @@ function main() {
       for (const issue of (liveAudit.issues || []).slice(0, 8)) {
         console.log(`      - [${issue.check}] ${issue.viewport || ""} ${issue.msg}`);
       }
+    }
+    if (notApplicable.length > 0) {
+      console.log(`\n  ℹ️  Not applicable (no stack signal): ${notApplicable.join(", ")}`);
     }
     console.log(`\n📊 Total: ${totalErrors} errors · ${totalWarnings} warnings · ${totalInfo} info\n`);
   }

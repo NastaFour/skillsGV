@@ -2,10 +2,10 @@
 name: motion-video-pipeline
 description: "Trigger: motion video, video pipeline, motion pipeline, animar video, video animado, motion graphics video, remotion, motion canvas, manim. Orchestrate a motion-to-video pipeline across the 22-repo Open-Source Motion Studio stack (Tier A timelines, Tier B UI choreography, Tier C 3D WebGL, Tier D FFmpeg/capture/audio sync) to design sequences, render frames, and export verified video. Use when the deliverable is an exported video file, intro/outro, or rendered storyboard. Do NOT use for live browser UI animations without video export (use motion-framer or motion-gsap)."
 license: MIT
-compatibility: "Compatible with Gentle-AI 4.4.0+, Remotion, Motion Canvas, Manim, Three.js/R3F, Playwright, FFmpeg. Requires Node 20+ and pnpm 9+."
+compatibility: "Compatible with Gentle-AI 5.3.0+, Remotion, Motion Canvas, Manim, Three.js/R3F, Playwright, FFmpeg. Requires Node 20+ and pnpm 9+."
 allowed-tools: Read Write Bash(ffmpeg:*,node:*,pnpm:*)
 metadata:
-  trigger: ["motion video", "video pipeline", "motion pipeline", "animar video", "video animado", "motion graphics", "intro", "outro", "remotion", "motion canvas", "manim", "motion studio"]
+  trigger: ["motion video", "video pipeline", "motion pipeline", "animar video", "video animado", "motion graphics", "intro", "outro", "remotion", "motion canvas", "manim", "motion studio", "explainer video", "mp4 export"]
   scope: [global, project]
   version: "1.1.0"
   author: skillsGV
@@ -45,5 +45,7 @@ Exporting a video file (`MP4`/`WebM`/`GIF`) activates this skill. Live interacti
 
 - Report final video path, codec, resolution, `fps`, frame count, shot timeline, and asset licenses.
 - [`references/motion-studio-22.md`](references/motion-studio-22.md) — Complete 22-repository reference guide across Tiers A–D.
+- [`references/remotion-and-motion-canvas.md`](references/remotion-and-motion-canvas.md) — Idiomatic Remotion `<Composition>`/`<Series>`/Zod props, Motion Canvas generators, and Manim patterns.
+- [`references/explainer-and-25d-parallax.md`](references/explainer-and-25d-parallax.md) — Code-driven explainer videos (Three.js/Canvas/Konva/Two.js), 60fps 2.5D RGBA parallax, and tactile physical motion (`affordance`/`anime.js`).
 - [`../../05-frontend/web-animation-sources/SKILL.md`](../../05-frontend/web-animation-sources/SKILL.md) — Curated web animation inspiration index.
 - [`../../04-backend/mcp-integration/SKILL.md`](../../04-backend/mcp-integration/SKILL.md) — MCP asset tooling integration.

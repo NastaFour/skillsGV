@@ -7,6 +7,7 @@ allowed-tools: Bash(node:*) Read
 metadata:
   deprecated: "true"
   redirect: "systematic-debugging"
+  tier: "full"
   trigger: ["expert-debugger legacy", "expert-debugger deprecated"]
   scope: [global, project]
   version: "1.0.0"

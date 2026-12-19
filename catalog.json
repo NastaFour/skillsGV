@@ -1,7 +1,7 @@
 {
   "version": 1,
   "totals": {
-    "skills": 259
+    "skills": 261
   },
   "categories": [
     {
@@ -22,7 +22,7 @@
     {
       "id": "03-ai-ml",
       "title": "AI / ML",
-      "count": 12
+      "count": 13
     },
     {
       "id": "04-backend",
@@ -32,7 +32,7 @@
     {
       "id": "05-frontend",
       "title": "Frontend",
-      "count": 61
+      "count": 62
     },
     {
       "id": "06-code-quality",
@@ -665,7 +665,7 @@
       "name": "expert-debugger",
       "path": "02-dev-roles/expert-debugger/SKILL.md",
       "category": "02-dev-roles",
-      "tier": "core",
+      "tier": "full",
       "tier0": false,
       "deprecated": true,
       "note": null,
@@ -994,6 +994,16 @@
     {
       "name": "llm-integration",
       "path": "03-ai-ml/llm-integration/SKILL.md",
+      "category": "03-ai-ml",
+      "tier": "extended",
+      "tier0": false,
+      "deprecated": false,
+      "note": null,
+      "autoInvoke": false
+    },
+    {
+      "name": "mcp-code-mode",
+      "path": "03-ai-ml/mcp-code-mode/SKILL.md",
       "category": "03-ai-ml",
       "tier": "extended",
       "tier0": false,
@@ -1382,6 +1392,16 @@
       "autoInvoke": true
     },
     {
+      "name": "apple-hig-liquid-glass",
+      "path": "05-frontend/apple-hig-liquid-glass/SKILL.md",
+      "category": "05-frontend",
+      "tier": "full",
+      "tier0": false,
+      "deprecated": false,
+      "note": null,
+      "autoInvoke": false
+    },
+    {
       "name": "deep-linking-mobile",
       "path": "05-frontend/deep-linking-mobile/SKILL.md",
       "category": "05-frontend",
@@ -1395,7 +1415,7 @@
       "name": "design-driven",
       "path": "05-frontend/design-driven/SKILL.md",
       "category": "05-frontend",
-      "tier": "full",
+      "tier": "core",
       "tier0": false,
       "deprecated": false,
       "note": "← 3-phase Frontend Engine v4 (D1b pitch → Craft Budget → ui-diff gate)",

@@ -257,3 +257,34 @@ test("syncMirror rewrites ../../../_shared/ imports to ../../_shared/ in flat mi
     rmSync(root, { recursive: true, force: true });
   }
 });
+
+test("gentle-ai-dsh/verify.mjs safe !!js evaluator allows valid preset expressions and blocks arbitrary code", async () => {
+  const { evaluateSafePresetExpr } = await import("../gentle-ai-dsh/verify.mjs");
+  const mockRuntime = {
+    platform: "win32",
+    cwd: () => "C:\\workspace",
+    env: {
+      DSH_FLASH_PROVIDER: "deepseek",
+      ENGRAM_MCP_ARGS: '["serve","--stdio"]',
+    },
+  };
+
+  assert.equal(evaluateSafePresetExpr("process.platform === 'win32'", mockRuntime), true);
+  assert.equal(evaluateSafePresetExpr("process.platform !== 'win32'", mockRuntime), false);
+  assert.equal(evaluateSafePresetExpr('"!process.env.ENGRAM_MCP_COMMAND"', mockRuntime), true);
+  assert.equal(evaluateSafePresetExpr("process.env.DSH_FLASH_PROVIDER || 'opencode-go'", mockRuntime), "deepseek");
+  assert.equal(evaluateSafePresetExpr("process.env.MISSING_VAR || 'fallback'", mockRuntime), "fallback");
+  assert.equal(evaluateSafePresetExpr("process.env.ENGRAM_MCP_CWD || process.cwd()", mockRuntime), "C:\\workspace");
+  assert.deepEqual(
+    evaluateSafePresetExpr(
+      "\"(() => { try { return JSON.parse(process.env.ENGRAM_MCP_ARGS || '[]'); } catch { return []; } })()\"",
+      mockRuntime
+    ),
+    ["serve", "--stdio"]
+  );
+
+  assert.throws(() => evaluateSafePresetExpr("process.exit(1)", mockRuntime), /Disallowed or unsafe/);
+  assert.throws(() => evaluateSafePresetExpr("globalThis.process", mockRuntime), /Disallowed or unsafe/);
+  assert.throws(() => evaluateSafePresetExpr("require('node:fs').readFileSync('/etc/passwd')", mockRuntime), /Disallowed or unsafe/);
+});
+

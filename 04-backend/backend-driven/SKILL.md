@@ -17,13 +17,13 @@ Enforces secure, schema-validated, bounded backend engineering across **3 non-bl
 
 ## 🚦 Execution Topology & Fast-Path
 
-- **Small Change (`< 50` backend lines, single module/endpoint)**: Emit a 1-line `Backend Read`, edit inline following RED -> GREEN TDD, run focused tests + `verify-backend-gates.mjs`.
-- **Large / High-Risk Change (auth, schema migrations, public contracts, concurrency)**: Track in `odd/tasks/<feature>.md` + Engram mirror, emit full 3-line `Backend Read`, slice work units (`~400` lines), and pass independent high-risk verification.
+- **Small Change (`< 50` backend lines, single module/endpoint)**: Edit inline following RED -> GREEN TDD, run focused tests + `verify-backend-gates.mjs` (`Backend Read` is optional on frontier reasoning models).
+- **Large / High-Risk Change (auth, schema migrations, public contracts, concurrency)**: Track in `odd/tasks/<feature>.md` (+ Engram mirror when available), record contract notes (`Runtime & Boundary`, `Schema & Validation`, `Data & Bounds`), slice work units (`~400` lines), and run deterministic gates + at most 1 blind critic on High-Risk items.
 
 ## 🔄 The 3-Phase Backend Engine
 
-### Phase 1 — `Backend Read` & Contract First (before first write)
-Emit before touching backend code:
+### Phase 1 — Contract First (`Backend Read`, optional chat output on frontier models)
+Confirm before touching backend code (write into `odd/tasks/<feature>.md` on Large work; keep concise/internal on frontier models):
 - **Runtime & Boundary**: Target framework, transport, entrypoints, and environment/secret boundaries (zero hardcoded fallbacks).
 - **Schema & Validation**: Request/payload schema validator (`zod`, `valibot`, `pydantic`, SQL constraints) at every trust boundary + typed error envelopes.
 - **Data & Bounds**: Parameterized queries only, bounded pagination (`take`/`limit`), idempotency/locking on mutations, and explicit timeouts on I/O.
@@ -38,7 +38,8 @@ Load only relevant domain skills cleanly alongside `backend-driven`:
 ### Phase 3 — Deterministic Gate (`verify-backend-gates.mjs`)
 Run after implementation and before completion:
 ```bash
-node 04-backend/backend-driven/scripts/verify-backend-gates.mjs --srcDir <src-dir> --rootDir <root-dir> [--live <http://localhost:PORT>] [--strict] --json
+# Installed project (e.g. .claude/skills/ or .opencode/skills/); in the catalog repo use 04-backend/backend-driven/scripts/verify-backend-gates.mjs
+node <skills-dir>/backend-driven/scripts/verify-backend-gates.mjs --srcDir <src-dir> --rootDir <root-dir> [--live <http://localhost:PORT>] [--strict] --json
 ```
 - Automatically chains applicable sibling checkers (`check-id-consistency`, `check-limiters`, `check-jobs`, `check-booking-queries`, `check-uploads`, `check-notifications`, `check-reports`, `check-env-loading`) based on detected stack signals.
 - Runs 8 built-in deterministic static guards (`raw-sql-interpolation` single & multi-line, `hardcoded-secret-fallback`, `unsafe-cors-wildcard-credentials`, `empty-catch-block`, per-handler `unvalidated-mutation-body`, `unbounded-list-query` across Prisma/SQL/Drizzle, `n-plus-one-query-in-loop`, and `unsafe-migration-ddl` in `.sql` migrations) plus optional `--live <url>` HTTP CORS/header/status probing. Pass `--strict` in CI/release audits to fail on warnings.

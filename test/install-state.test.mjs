@@ -155,6 +155,50 @@ test("install-state: foreign skills are info not fatal; registration in any gene
   assert.equal(j.json.summary.pass, true);
 });
 
+test("install-state: deprecated catalog skills are excluded by default and manifest tier filters expected skills", (t) => {
+  const catalog = tempDir(t, "wu0-dep-cat-");
+  const home = tempDir(t, "wu0-dep-home-");
+  writeSkill(join(catalog, "00-test"), "active-core");
+  write(
+    join(catalog, "00-test", "old-deprecated", "SKILL.md"),
+    "---\nname: old-deprecated\nmetadata:\n  deprecated: \"true\"\n---\nbody\n"
+  );
+  write(
+    join(catalog, "00-test", "extra-full", "SKILL.md"),
+    "---\nname: extra-full\nmetadata:\n  tier: \"full\"\n---\nbody\n"
+  );
+  write(
+    join(catalog, "catalog.json"),
+    JSON.stringify({
+      skills: [
+        { name: "active-core", tier: "core", tier0: false, deprecated: false },
+        { name: "old-deprecated", tier: "full", tier0: false, deprecated: true },
+        { name: "extra-full", tier: "full", tier0: false, deprecated: false },
+      ],
+    })
+  );
+  const runtimeRoot = join(home, ".claude", "skills");
+  writeSkill(runtimeRoot, "active-core");
+  write(
+    join(home, ".skills-install", "manifest.json"),
+    JSON.stringify({
+      version: 1,
+      generation: 1,
+      ts: new Date().toISOString(),
+      tool: "claude-code",
+      mode: "copy",
+      tier: "core",
+      entries: [{ dest: join(runtimeRoot, "active-core", "SKILL.md"), src: "x", sha256: "x", prevState: "new" }],
+      previousGenerations: [],
+      history: [],
+    })
+  );
+  const r = checkJson(["--catalog", catalog, "--home", home, "--strict"]);
+  assert.equal(r.code, 0, r.stdout);
+  assert.equal(r.json.catalog.total, 1);
+  assert.equal(r.json.summary.pass, true);
+});
+
 test("git-preflight: staged files outside the allowlist fail", (t) => {
   const repo = stagedRepo(t);
   const r = runNode(GIT_PREFLIGHT, ["--repo", repo, "--paths", "a.md", "--json"]);

@@ -17,7 +17,7 @@ import { readFileSync, readdirSync, statSync, lstatSync, existsSync } from "node
 import { join, basename, relative, resolve, sep, dirname, delimiter } from "node:path";
 import { fileURLToPath } from "node:url";
 import { REPO_ROOT, checkCatalog, readTier0Set, walkSkillPaths } from "../../../_shared/catalog-manifest.mjs";
-import { splitFrontmatter as parseFrontmatter, getField, getNestedField, parseList } from "../../../_shared/frontmatter.mjs";
+import { splitFrontmatter as parseFrontmatter, getField, getNestedField, parseList, parseTriggers } from "../../../_shared/frontmatter.mjs";
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = fileURLToPath(new URL(".", import.meta.url));
@@ -29,6 +29,8 @@ let skipIndexSync = false;
 let checkDeps = false;
 let harnessCheck = false;
 let qualityScore = false;
+let promptAudit = false;
+let verbose = false;
 let forceCatalogRoot = false;
 let targetPath = process.cwd();
 
@@ -38,7 +40,9 @@ for (const arg of args) {
   else if (arg === "--skip-index-sync") skipIndexSync = true;
   else if (arg === "--check-deps") checkDeps = true;
   else if (arg === "--harness-check") harnessCheck = true;
-  else if (arg === "--quality-score") qualityScore = true;
+  else if (arg === "--quality-score" || arg === "--lint-score") qualityScore = true;
+  else if (arg === "--prompt-audit") promptAudit = true;
+  else if (arg === "--verbose" || arg === "-v") verbose = true;
   else if (arg === "--catalog-root") forceCatalogRoot = true;
   else if (arg === "--help" || arg === "-h") {
     printHelp();
@@ -496,7 +500,7 @@ const TIER0_TOKEN_BUDGET = 2048;
 const SKILL_TOKEN_GUIDANCE = 5120;
 const TIER0_CONTEXT_MD = "00-meta-skills/skill-loader/tier0-context.md";
 const DESC_EXCLUSION_RE = /(do not use|don't use|not for|no usar|no para|not intended for|not meant for)/i;
-const AUDIT_EXTENSION_RE = /\.(mjs|js|cjs|ps1|sh|py)$/i;
+const AUDIT_EXTENSION_RE = /\.(mjs|js|cjs|ts|py|sh|ps1|bat|cmd)$/i;
 const estTokens = (text) => Math.ceil(String(text).length / 4);
 
 /** Recursively collect auditable script files (by extension) under a directory. */
@@ -992,6 +996,18 @@ function runRegistryConsistencyCheck(skills, targetPath) {
 
   const skillsMdEntries = parseSkillsMdEntries(readFileSync(skillsMdPath, "utf8"));
   const registryEntries = parseRegistryEntries(readFileSync(registryPath, "utf8"));
+  const deprecatedNames = new Set();
+  for (const skillFile of skills) {
+    try {
+      const parsed = parseFrontmatter(readFileSync(skillFile, "utf8"));
+      if (!parsed) continue;
+      const skillName = (getField(parsed.front, "name") || basename(dirname(skillFile))).replace(/^["']|["']$/g, "");
+      const isDep =
+        getField(parsed.front, "deprecated") === "true" ||
+        getNestedField(parsed.front, "metadata", "deprecated") === "true";
+      if (isDep && skillName) deprecatedNames.add(skillName);
+    } catch {}
+  }
 
   const ABSOLUTE_PATH_RE = /^[A-Za-z]:[\\/]|^\\\\|^\/(?:home|Users)/i;
 
@@ -1012,9 +1028,9 @@ function runRegistryConsistencyCheck(skills, targetPath) {
     }
   }
 
-  // 2. Every non-excluded skill in SKILLS.md must exist in the registry.
+  // 2. Every non-excluded active skill in SKILLS.md must exist in the registry.
   for (const [name, path] of skillsMdEntries) {
-    if (isRegistryExcluded(name)) continue;
+    if (isRegistryExcluded(name) || deprecatedNames.has(name)) continue;
     const registryPath2 = registryEntries.get(name);
     if (registryPath2 === undefined) {
       issues.push({ severity: "error", check: "registry-entry-missing", msg: `Skill "${name}" is in SKILLS.md but missing in .atl/skill-registry.md` });
@@ -1064,7 +1080,9 @@ export function runHarnessCheck(file, content, parsed) {
       msg: "Declares slash-invocation frontmatter (argument-hint / disable-model-invocation) optimized for Claude Code",
     });
   }
+  let openclawTruncated = false;
   if (content.length > 15000) {
+    openclawTruncated = true;
     issues.push({
       severity: "info",
       check: "harness-openclaw-size",
@@ -1090,12 +1108,13 @@ export function runHarnessCheck(file, content, parsed) {
     }
   } catch {}
   const compatible = !issues.some((i) => i.severity === "error" || i.severity === "warning");
-  return { issues, compatible };
+  return { issues, compatible, openclawTruncated };
 }
 
 /**
- * NVIDIA SkillEvaluator Tier-1 deterministic Quality Score (0-100, >= 70 threshold):
+ * Static Lint & Structure Score (Tier-1, non-empirical, 0-100, >= 70 threshold):
  * 0.35 * Correctness + 0.25 * Discoverability + 0.25 * Reliability + 0.15 * Efficiency.
+ * Measures YAML/frontmatter/tooling hygiene only — NOT live LLM task lift.
  */
 export function computeSkillQualityScore(file, content, parsed, existingIssues = []) {
   const front = parsed?.front || "";
@@ -1120,13 +1139,21 @@ export function computeSkillQualityScore(file, content, parsed, existingIssues =
   }
   if (!isDeprecated) {
     if (!desc || !DESC_EXCLUSION_RE.test(desc)) discoverability -= 10;
-    const triggers = getNestedField(front, "metadata", "trigger");
-    if (!triggers) discoverability -= 15;
+    const triggers = parseTriggers(front);
+    if (!triggers || triggers.length === 0) discoverability -= 15;
   }
   discoverability = Math.max(0, Math.min(100, discoverability));
 
   let reliability = 100;
-  if (!getField(front, "allowed-tools")) reliability -= 20;
+  const allowedTools = getField(front, "allowed-tools");
+  if (!allowedTools) {
+    reliability -= 20;
+  } else {
+    const toolTokens = allowedTools.trim().split(/\s+/);
+    if (toolTokens.some((tok) => tok === "Bash" || /^Bash\(\s*\*\s*\)$/i.test(tok))) {
+      reliability -= 20;
+    }
+  }
   const semver = (
     getField(front, "version") ||
     getNestedField(front, "metadata", "version") ||
@@ -1149,6 +1176,7 @@ export function computeSkillQualityScore(file, content, parsed, existingIssues =
   const overall = Math.round((0.35 * correctness + 0.25 * discoverability + 0.25 * reliability + 0.15 * efficiency) * 10) / 10;
   return {
     name,
+    deprecated: isDeprecated,
     correctness,
     discoverability,
     reliability,
@@ -1188,6 +1216,7 @@ const mcpServers = loadMcpManifest(targetPath);
 const declaredMcp = new Map(); // skill name -> declared server ids (MCP parity)
 const qualityScores = [];
 let harnessCompatibleCount = 0;
+const openclawTruncated = [];
 
 for (const file of skills) {
   const rel = relative(process.cwd(), file);
@@ -1208,15 +1237,117 @@ for (const file of skills) {
       const hRes = runHarnessCheck(file, rawContent, parsedDoc);
       issues.push(...hRes.issues);
       if (hRes.compatible) harnessCompatibleCount++;
+      if (hRes.openclawTruncated) openclawTruncated.push(rel);
     }
     if (qualityScore) {
       qEntry = computeSkillQualityScore(file, rawContent, parsedDoc, issues);
+      if (strictMode && !qEntry.deprecated && !qEntry.passed) {
+        issues.push({
+          severity: "error",
+          check: "quality-score-threshold",
+          msg: `Quality score ${qEntry.overall}/100 is below the 70/100 NVIDIA Tier-1 threshold`,
+        });
+      }
       qualityScores.push(qEntry);
     }
   }
 
   countIssues(issues);
   results.push(qEntry ? { file: rel, qualityScore: qEntry, issues } : { file: rel, issues });
+}
+
+// --prompt-audit: detect stale versions, hardcoded local paths, registry bloat, and shouting density.
+function stripFencedBlocks(text) {
+  return String(text || "").replace(/```[\s\S]*?```/g, "");
+}
+
+function runPromptAudit(rootPath, skillFiles) {
+  const issues = [];
+  const LOCAL_USER_PATH_RE = /(?:[A-Za-z]:\\Users\\(?!<)[A-Za-z0-9._-]+|C:\\trabajos|\/Users\/(?!<)[A-Za-z0-9._-]+)/i;
+  const STALE_VERSION_RE = /\b(?:Gentle-AI\s+5\.0\.0|gentle-ai\s+2\.5\.0)\b/i;
+  const SHOUT_RE = /\b(?:MUST|NEVER|CRITICAL|FORBIDDEN|MANDATORY|OBLIGATORIO|NO NEGOCIABLE)\b/g;
+  const SECURITY_EXEMPT = new Set(["prompt-shield", "skill-spector", "ai-safety-agent-guard"]);
+
+  const checkDoc = (absFile, relLabel, { checkShouts = true } = {}) => {
+    if (!existsSync(absFile)) return;
+    let raw = "";
+    try { raw = readFileSync(absFile, "utf8"); } catch { return; }
+    const parsed = parseFrontmatter(raw);
+    const isDeprecated =
+      parsed &&
+      (getField(parsed.front, "deprecated") === "true" ||
+        getNestedField(parsed.front, "metadata", "deprecated") === "true");
+    if (isDeprecated) return;
+    const skillName = (parsed && getField(parsed.front, "name")) || basename(dirname(absFile));
+    const prose = stripFencedBlocks(raw);
+    if (LOCAL_USER_PATH_RE.test(prose)) {
+      const m = prose.match(LOCAL_USER_PATH_RE);
+      issues.push({
+        file: relLabel,
+        severity: "error",
+        check: "prompt-audit-local-path",
+        msg: `Hardcoded local user path found ("${m[0]}"); use repo-relative or placeholder paths`,
+      });
+    }
+    if (STALE_VERSION_RE.test(prose)) {
+      const m = prose.match(STALE_VERSION_RE);
+      issues.push({
+        file: relLabel,
+        severity: "warning",
+        check: "prompt-audit-version-drift",
+        msg: `Stale version reference "${m[0]}" found; align to Gentle-AI 5.3.0`,
+      });
+    }
+    if (checkShouts && !SECURITY_EXEMPT.has(skillName)) {
+      const shouts = prose.match(SHOUT_RE) || [];
+      if (shouts.length >= 15) {
+        issues.push({
+          file: relLabel,
+          severity: "info",
+          check: "prompt-audit-shouting-density",
+          msg: `High shouting-imperative density (${shouts.length} ALL-CAPS imperatives); consider calmer phrasing or deterministic gates`,
+        });
+      }
+    }
+  };
+
+  checkDoc(join(rootPath, "AGENTS.md"), "AGENTS.md");
+  for (const name of ["bootstrap-kernel-full.md", "bootstrap-kernel-minimal.md", "bootstrap-kernel-small.md"]) {
+    checkDoc(join(rootPath, "_shared", name), `_shared/${name}`);
+  }
+  const regPath = join(rootPath, ".atl", "skill-registry.md");
+  if (existsSync(regPath)) {
+    try {
+      const regText = readFileSync(regPath, "utf8");
+      const tok = estTokens(regText);
+      if (tok > 15000) {
+        issues.push({
+          file: ".atl/skill-registry.md",
+          severity: "info",
+          check: "prompt-audit-registry-weight",
+          msg: `Registry is ~${tok} est. tokens (>15k advisory); resolve skills via skill-router.mjs instead of loading full registry`,
+        });
+      }
+    } catch {}
+  }
+  for (const sf of skillFiles) {
+    checkDoc(sf, relative(rootPath, sf).replace(/\\/g, "/"));
+  }
+  return issues;
+}
+
+if (promptAudit) {
+  const paIssues = runPromptAudit(targetPath, skills);
+  const byFile = new Map();
+  for (const iss of paIssues) {
+    const key = iss.file;
+    if (!byFile.has(key)) byFile.set(key, []);
+    byFile.get(key).push({ severity: iss.severity, check: iss.check, msg: iss.msg });
+  }
+  for (const [f, list] of byFile) {
+    countIssues(list);
+    results.push({ file: `prompt-audit: ${f}`, issues: list });
+  }
 }
 
 // Tier 0 token budget: catalog-level advisory (warning; strict escalates it).
@@ -1271,18 +1402,29 @@ if (!skipIndexSync) {
 }
 
 const effectiveErrors = strictMode ? totalErrors + totalWarnings : totalErrors;
+const activeQualityScores = qualityScores.filter((q) => !q.deprecated);
 const qualitySummary = qualityScore && qualityScores.length > 0
   ? {
       averageScore: Number((qualityScores.reduce((acc, q) => acc + q.overall, 0) / qualityScores.length).toFixed(1)),
       minScore: Math.min(...qualityScores.map((q) => q.overall)),
       maxScore: Math.max(...qualityScores.map((q) => q.overall)),
+      activeAverageScore: activeQualityScores.length > 0
+        ? Number((activeQualityScores.reduce((acc, q) => acc + q.overall, 0) / activeQualityScores.length).toFixed(1))
+        : 0,
+      activeMinScore: activeQualityScores.length > 0 ? Math.min(...activeQualityScores.map((q) => q.overall)) : 0,
+      deprecatedCount: qualityScores.length - activeQualityScores.length,
       passedCount: qualityScores.filter((q) => q.passed).length,
       totalSkills: qualityScores.length,
       below70: qualityScores.filter((q) => !q.passed).map((q) => ({ name: q.name, overall: q.overall })),
     }
   : null;
 const harnessSummary = harnessCheck
-  ? { compatibleCount: harnessCompatibleCount, totalSkills: skills.length }
+  ? {
+      compatibleCount: harnessCompatibleCount,
+      totalSkills: skills.length,
+      openclawTruncatedCount: openclawTruncated.length,
+      openclawTruncated,
+    }
   : null;
 
 if (jsonOutput) {
@@ -1299,9 +1441,16 @@ if (jsonOutput) {
   console.log(`\n📋 Skill Validator — ${skills.length} SKILL.md files scanned\n`);
   for (const r of results) {
     if (r.issues.length === 0) {
-      console.log(`  ✅ ${r.file}`);
+      if (verbose) console.log(`  ✅ ${r.file}`);
+    } else if (!blocking(r)) {
+      if (verbose) {
+        console.log(`  🔵 ${r.file}`);
+        for (const i of r.issues) {
+          console.log(`     🔵 [${i.check}] ${i.msg}`);
+        }
+      }
     } else {
-      console.log(`  ${blocking(r) ? "❌" : "🔵"} ${r.file}`);
+      console.log(`  ❌ ${r.file}`);
       for (const i of r.issues) {
         const icon = i.severity === "error" ? "🔴" : i.severity === "warning" ? "🟡" : "🔵";
         console.log(`     ${icon} [${i.check}] ${i.msg}`);
@@ -1309,17 +1458,21 @@ if (jsonOutput) {
     }
   }
   console.log(`\n📊 Summary: ${ok.length} pass · ${bad.length} with issues`);
-  console.log(`   ${totalErrors} errors · ${totalWarnings} warnings · ${totalInfo} info`);
+  console.log(`   ${totalErrors} errors · ${totalWarnings} warnings · ${totalInfo} info${!verbose && totalInfo > 0 ? " (pass --verbose to list)" : ""}`);
   if (strictMode) console.log("   (strict mode: warnings counted as errors)");
   if (qualitySummary || harnessSummary) {
     const parts = [];
     if (qualitySummary) {
-      parts.push(`Quality Score: avg ${qualitySummary.averageScore}/100 (min ${qualitySummary.minScore}, ${qualitySummary.passedCount}/${qualitySummary.totalSkills} >= 70 threshold)`);
+      const avg = qualitySummary.deprecatedCount > 0 ? qualitySummary.activeAverageScore : qualitySummary.averageScore;
+      const min = qualitySummary.deprecatedCount > 0 ? qualitySummary.activeMinScore : qualitySummary.minScore;
+      parts.push(`Lint Score: active avg ${avg}/100 (min ${min}, ${qualitySummary.passedCount}/${qualitySummary.totalSkills} >= 70 threshold, ${qualitySummary.deprecatedCount} deprecated)`);
     }
     if (harnessSummary) {
-      parts.push(`Harness compatibility: ${harnessSummary.compatibleCount}/${harnessSummary.totalSkills} load cleanly across all 7 harnesses`);
+      parts.push(
+        `Harness compatibility: ${harnessSummary.compatibleCount}/${harnessSummary.totalSkills} load cleanly across all 7 harnesses (OpenClaw >15k chars: ${harnessSummary.openclawTruncatedCount})`
+      );
     }
-    console.log(`🏆 NVIDIA SkillEvaluator Tier-1 · ${parts.join(" · ")}`);
+    console.log(`📊 Static Lint & Structure Score (Tier-1, non-empirical) · ${parts.join(" · ")}`);
   }
 }
 

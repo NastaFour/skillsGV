@@ -122,3 +122,4 @@ This skill defines the baseline architecture for prompt caching, progressive dis
 
 - **Token-Budget Telemetry & Auto-Eviction**: Instrument agent loops with real-time `cached_tokens / prompt_tokens` hit-rate telemetry and automatic TTL eviction of stale file reads after 3 turns (`[Beyond-Baseline: Automated KV-cache telemetry & slice eviction]`).
 - **AST-Sliced Context Assembly**: Use `codegraph_explore` to assemble only the exact caller/callee AST nodes and type signatures needed for a task instead of loading whole source files.
+- **MCP Code-Mode Offloading**: When `> 2` MCP servers or `>= 20` tool schemas are attached, load [`../mcp-code-mode/SKILL.md`](../mcp-code-mode/SKILL.md) to replace eager JSON tool schemas with typed local wrappers.
