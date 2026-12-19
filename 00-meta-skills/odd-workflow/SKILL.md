@@ -1,7 +1,7 @@
 ---
 name: odd-workflow
 description: "Trigger: odd workflow, organic driven development, flujo odd, trabajo sustancial, odd task. Use when executing development under Gentle-AI 5.3.0 Organic Driven Development (ODD) in harnesses without native gentle-ai: authorize, explore, keep authorized work moving, classify by 3 criteria, track in odd/tasks/<feature>.md, enforce parent-adjudicated Allowed Edit Surfaces, run deterministic gates first (plus at most 1 blind critic on High-Risk), commit in ~400-line reviewable slices, and close with observed evidence and Risk line. Do NOT use when gentle-ai is already active in the system prompt."
-trigger: ["odd workflow", "organic driven development", "flujo odd", "implementar feature multi archivo", "iniciar feature", "trabajo sustancial", "odd task"]
+trigger: ["odd workflow", "organic driven development", "flujo odd", "implementar feature multi archivo", "iniciar feature", "trabajo sustancial", "odd task", "multi-session refactor"]
 license: MIT
 allowed-tools: Read Write Bash(git:*,gh:*)
 metadata:

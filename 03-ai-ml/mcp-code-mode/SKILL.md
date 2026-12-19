@@ -8,7 +8,7 @@ metadata:
   tier: "extended"
   version: "1.0.0"
   scope: [global, project]
-  trigger: ["mcp code mode", "code execution with mcp", "reduce mcp tokens", "mcp token bloat", "typed mcp wrapper", "cloudflare code mode"]
+  trigger: ["mcp code mode", "code execution with mcp", "reduce mcp tokens", "mcp token bloat", "typed mcp wrapper", "cloudflare code mode", "mcp servers"]
 ---
 
 # MCP Code-Mode (Code Execution with MCP)

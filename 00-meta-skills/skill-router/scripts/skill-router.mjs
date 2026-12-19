@@ -636,9 +636,12 @@ else {
   console.log(`  Secondary:   [${secondary.join(", ")}]`);
   console.log(`  Confidence:  ${output.confidence}`);
   console.log(`  isUiTask:    ${isUiTask}`);
+  console.log(`  isBackendTask: ${output.isBackendTask}`);
+  console.log(`  structured:  ${output.suggestsStructuredFlow}`);
   console.log(`  trivial:     ${trivial}`);
   console.log(`  skipJD:      ${skipJudgmentDay}`);
   if (deprecatedHit) console.log(`  deprecatedHit: ${deprecatedHit} -> redirect to ${primary}`);
+  if (output.phasePlan) console.log(`  phasePlan:   ${JSON.stringify(output.phasePlan)}`);
   console.log(`  Tier1 load:  [${tier1toLoad.join(", ")}]`);
 }
 }

@@ -151,7 +151,7 @@ test('installer --skills filters exact skills and rejects unknown skills with ex
   );
 });
 
-test('walker excludes dot-dirs, Anti rats, and non-allowlisted root dirs while keeping allowlisted root skills', () => {
+test('walker excludes dot-dirs, backup dirs, and non-allowlisted root dirs while keeping allowlisted root skills', () => {
   const root = mkdtempSync(join(tmpdir(), 'walker-hardening-'));
   try {
     const touchSkill = (rel) => {
@@ -163,7 +163,8 @@ test('walker excludes dot-dirs, Anti rats, and non-allowlisted root dirs while k
     touchSkill('12-matt-pocock/beta');
     touchSkill('professional-planner');
     touchSkill('rogue-root');
-    touchSkill('Anti rats/gamma');
+    touchSkill('local-scratch/gamma');
+    touchSkill('copia-de-seguridad-old/zeta');
     touchSkill('.agents/skills/delta');
     touchSkill('00-meta-skills/.hidden/epsilon');
 
@@ -176,7 +177,8 @@ test('walker excludes dot-dirs, Anti rats, and non-allowlisted root dirs while k
 
     const fixtureModePaths = walkSkillPaths(root);
     assert.ok(fixtureModePaths.includes('rogue-root/SKILL.md'), 'non-catalog-root fixture should allow custom folder names');
-    assert.ok(!fixtureModePaths.some((p) => p.includes('.agents') || p.includes('.hidden') || p.includes('Anti rats')), 'dot-dirs and Anti rats must always be excluded');
+    assert.ok(fixtureModePaths.includes('local-scratch/gamma/SKILL.md'), 'non-catalog-root fixture should walk generic directories');
+    assert.ok(!fixtureModePaths.some((p) => p.includes('.agents') || p.includes('.hidden') || p.includes('copia-de-seguridad')), 'dot-dirs and backup dirs must always be excluded');
   } finally {
     rmSync(root, { recursive: true, force: true });
   }

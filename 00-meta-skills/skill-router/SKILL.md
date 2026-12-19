@@ -86,7 +86,7 @@ Flags:
 }
 ```
 
-`tier1toLoad` tells the agent exactly which Tier 1 skill bodies to read. 1-3 skills, not 192.
+`tier1toLoad` tells the agent exactly which Tier 1 skill bodies to read. 1-3 skills, not 261.
 
 ## Integration
 

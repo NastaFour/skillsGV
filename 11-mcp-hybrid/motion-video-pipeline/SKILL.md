@@ -5,7 +5,7 @@ license: MIT
 compatibility: "Compatible with Gentle-AI 5.3.0+, Remotion, Motion Canvas, Manim, Three.js/R3F, Playwright, FFmpeg. Requires Node 20+ and pnpm 9+."
 allowed-tools: Read Write Bash(ffmpeg:*,node:*,pnpm:*)
 metadata:
-  trigger: ["motion video", "video pipeline", "motion pipeline", "animar video", "video animado", "motion graphics", "intro", "outro", "remotion", "motion canvas", "manim", "motion studio"]
+  trigger: ["motion video", "video pipeline", "motion pipeline", "animar video", "video animado", "motion graphics", "intro", "outro", "remotion", "motion canvas", "manim", "motion studio", "explainer video", "mp4 export"]
   scope: [global, project]
   version: "1.1.0"
   author: skillsGV

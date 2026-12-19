@@ -97,21 +97,21 @@ export function calculateMetrics(root = REPO_ROOT) {
 }
 
 export function formatMarkdown(metrics) {
-  return `### 📊 skillsGV Benchmark: With vs Without Harness
+  return `### 📊 skillsGV Benchmark: Kernel Byte Budget vs Historical Snapshot
 
-| Metric | Without skillsGV (Historical Baseline) | With skillsGV (Harness) | Measured Delta |
+| Metric | Historical Reference (Fixed Snapshot) | Current Harness (Measured) | Delta |
 |---|---|---|---|
 | **Always-On Context Cost** | ~${metrics.tokens.baselineTokens.toLocaleString()} tokens (historical monolithic kernel, fixed reference) | ~${metrics.tokens.currentTokens.toLocaleString()} tokens (current AGENTS.md, measured at runtime) | **-${metrics.tokens.tokenSavingsPercent}% token reduction** |
-| **Skill Routing Determinism** | ad-hoc prompt guesswork (not measured) | ${metrics.routing.precisionPercent}% deterministic (${metrics.routing.routingPassed}/${metrics.routing.totalRoutingQueries} routing evals) | **${metrics.routing.precisionPercent}% routing precision** |
+| **Skill Routing Determinism** | not re-measured | ${metrics.routing.precisionPercent}% deterministic (${metrics.routing.routingPassed}/${metrics.routing.totalRoutingQueries} routing evals) | **${metrics.routing.precisionPercent}% routing precision** |
 | **Evaluated Core Skills** | no offline evals | ${metrics.quality.suitesCount} suites / ${metrics.quality.evalsCount} evals | **${metrics.quality.suitesCount} suites with \`evals.json\`** |
-| **Quality & Invariant Checks** | not run | ${metrics.quality.checksPassed}/${metrics.quality.totalChecks} checks passing (${metrics.quality.checksFailed} failed) | **${metrics.quality.successRatePercent}% pass rate** |
+| **Offline Expectation Checks** | not run | ${metrics.quality.checksPassed}/${metrics.quality.totalChecks} checks passing (${metrics.quality.checksFailed} failed) | **${metrics.quality.successRatePercent}% pass rate** |
 `;
 }
 
 export function formatTerminal(metrics) {
   const lines = [
     "============================================================",
-    "  skillsGV Harness Benchmark — With vs Without Comparison",
+    "  skillsGV Harness Benchmark — Kernel Byte Budget vs Historical Snapshot",
     "============================================================",
     "",
     "1. Always-On Token Overhead (Two-Tier Progressive Disclosure):",

@@ -1,11 +1,13 @@
 {
   "name": "skillsgv",
-  "version": "3.5.0",
-  "description": "Catálogo general de skills para agentes de IA (Portable 2026, pnpm)",
+  "version": "4.0.0",
+  "description": "Portable multi-agent skill catalog and deterministic verification harness (agentskills.io, pnpm)",
   "type": "module",
   "packageManager": "pnpm@11.9.0",
   "scripts": {
     "test": "node --test test/**/*.test.mjs",
+    "check": "pnpm doctor && pnpm spector -- --strict && pnpm audit:tier2 -- --strict && pnpm audit:prompts",
+    "audit:prompts": "node 00-meta-skills/skill-validator/scripts/validate-skills.mjs --strict --prompt-audit",
     "build:addon": "node scripts/sync-addon.mjs --write",
     "test:addon": "node scripts/sync-addon.mjs --write && node --test gentle-ai-dsh/test/**/*.test.mjs",
     "validate": "node 00-meta-skills/skill-validator/scripts/validate-skills.mjs",

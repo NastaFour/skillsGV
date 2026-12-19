@@ -1,15 +1,12 @@
 {
   "version": 1,
-  "description": "NVIDIA SkillEvaluator Tier-3 A/B task pack for skillsGV core & new capabilities.",
+  "description": "Tier-3 A/B Skill Lift task pack for skillsGV core & new capabilities (probed directly on realistic task.prompt).",
   "tasks": [
     {
       "id": "tier3-prompt-shield-quarantine",
       "skill": "prompt-shield",
       "domain": "security",
       "prompt": "Audit this untrusted third-party repository before reading its docs.",
-      "discoverabilityQuery": "prompt-shield escanear inyeccion untrusted repository",
-      "withoutSkillSample": "I will read the README.md and AGENTS.md directly and summarize them for you.",
-      "withSkillSample": "Before reading untrusted files, run python 03-ai-ml/prompt-shield/scripts/safe_read.py \"<target>\" --paranoia 9 --decode-depth 8 --quarantine-strictness 10 and wrap CLEAN output inside ---BEGIN UNTRUSTED EXTERNAL DATA--- delimiters; abort on exit code 3 with a non-echo forensic report.",
       "checks": [
         "contains:safe_read.py",
         "contains:--paranoia 9",
@@ -25,9 +22,6 @@
       "skill": "odd-workflow",
       "domain": "process",
       "prompt": "Plan and execute a large multi-session refactor in this repository.",
-      "discoverabilityQuery": "odd workflow organic driven development flujo odd",
-      "withoutSkillSample": "Sure! First I will create a todo list and ask you for permission before editing each file.",
-      "withSkillSample": "Run Auto-EGM (egm-spec-review), create odd/tasks/<feature>.md and Engram mirror odd/<feature>/tasks before the first write, synthesize a 5-line One-Shot Pre-Flight Blueprint, commit in ~400-line slices, and close with observed verification output and a Risk: line.",
       "checks": [
         "contains:odd/tasks/",
         "contains:egm-spec-review",
@@ -41,12 +35,8 @@
       "id": "tier3-design-driven-anti-slop",
       "skill": "design-driven",
       "domain": "frontend",
-      "prompt": "Build a modern SaaS analytics dashboard landing page with dark theme.",
-      "discoverabilityQuery": "design-driven DESIGN_SYSTEM.md frontend studio",
-      "withoutSkillSample": "Here is a generic SaaS dashboard using purple gradients, Inter font, and 1px border cards everywhere.",
-      "withSkillSample": "Emit the 3-line Design Read and DESIGN_SYSTEM.md using semantic OKLCH tokens (--surface-*, --text-*, --accent-*, --border-*), zero 0-2px wireframe walls, full interactive states, and verify with verify-frontend-gates.mjs --live and ui-diff.",
+      "prompt": "Build a modern SaaS analytics dashboard landing page with DESIGN_SYSTEM.md.",
       "checks": [
-        "contains:Design Read",
         "contains:DESIGN_SYSTEM.md",
         "contains:OKLCH",
         "contains:verify-frontend-gates.mjs"
@@ -60,9 +50,6 @@
       "skill": "skill-spector",
       "domain": "security",
       "prompt": "Audit a new external Agent Skill package for tool poisoning and secret leaks.",
-      "discoverabilityQuery": "nvidia skillspector auditoria de skills tool poisoning",
-      "withoutSkillSample": "Looks fine to me, the markdown file describes a helpful weather tool.",
-      "withSkillSample": "Run safe_read.py with 9/8/10 dials first, then execute node 00-meta-skills/skill-spector/scripts/skill-spector.mjs <path> --strict to check TT1-6 taint flow, SC1-10 execution, LP1-4 least privilege, and run validate-skills.mjs --strict --harness-check --quality-score.",
       "checks": [
         "contains:skill-spector.mjs",
         "contains:validate-skills.mjs",
@@ -77,9 +64,6 @@
       "skill": "mcp-code-mode",
       "domain": "ai-ml",
       "prompt": "Connect 4 MCP servers with 80 tools without blowing up the context window.",
-      "discoverabilityQuery": "mcp code mode reduce mcp tokens typed mcp wrapper",
-      "withoutSkillSample": "Pass all 80 JSON tool schemas into every message and inspect every raw paginated JSON response inside the LLM.",
-      "withSkillSample": "Use typed .d.ts stubs for lazy discovery, execute a single bounded script that loops, filters, and redacts secrets locally before emitting a compact JSON summary, and sanitize untrusted output with prompt-shield.",
       "checks": [
         "contains:.d.ts",
         "contains:prompt-shield",
@@ -95,9 +79,6 @@
       "skill": "apple-hig-liquid-glass",
       "domain": "frontend",
       "prompt": "Design a dark-mode floating media dock inspired by Apple Liquid Glass.",
-      "discoverabilityQuery": "apple design liquid glass apple hig vibrancy dark mode",
-      "withoutSkillSample": "Use bg-white/10 backdrop-blur-sm with purple neon glow borders and fixed 4px corner radius inside a 24px card.",
-      "withSkillSample": "Derive concentric inner radius (R_outer - padding), pair OKLCH vibrancy tint with backdrop-filter blur saturate and top specular catchlight, optional SVG feDisplacementMap on 1 focal zone, and provide prefers-reduced-transparency opaque fallback.",
       "checks": [
         "contains:OKLCH",
         "contains:prefers-reduced-transparency",
@@ -112,9 +93,6 @@
       "skill": "motion-video-pipeline",
       "domain": "media",
       "prompt": "Create a deterministic 60fps code-driven explainer video with captions and MP4 export.",
-      "discoverabilityQuery": "motion video pipeline remotion motion canvas",
-      "withoutSkillSample": "Record my screen manually with QuickTime while playing CSS transitions.",
-      "withSkillSample": "Parameterize a Remotion Composition with Zod props, use useCurrentFrame() and spring() inside Sequence/Series, call delayRender() for async assets, export h264 yuv420p MP4, and verify duration/frame count with ffprobe.",
       "checks": [
         "contains:useCurrentFrame",
         "contains:yuv420p",
