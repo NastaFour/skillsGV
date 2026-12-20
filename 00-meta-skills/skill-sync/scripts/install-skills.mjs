@@ -49,6 +49,7 @@ const CATALOG_ROOT = resolve(__dirname, "../../..");
 import { injectKernel, removeKernel, guardGitignore, unguardGitignore, detectVariant, summarizeKernel, collectKernelOwned } from "../../../_shared/kernel-inject.mjs";
 import { emitHarnessConfig, removeHarnessConfig, rollbackHarnessConfig, HARNESS_SETTINGS_REL } from "../../../_shared/harness-config.mjs";
 import { walkSkillPaths } from "../../../_shared/catalog-manifest.mjs";
+import { resolveInstallOptions } from "../../../_shared/install-prompt.mjs";
 
 const args = process.argv.slice(2);
 let target = null;
@@ -64,9 +65,11 @@ let noKernel = false;
 let emitHarness = false;
 let verbose = false;
 let modelTier = "frontier";
+let modelTierExplicit = false;
+let yesFlag = false;
 let skipDeprecated = true;
 let pruneDeprecated = true;
-let selectedTier = "core";
+let selectedTier = "full";
 let tierExplicit = false;
 
 for (let i = 0; i < args.length; i++) {
@@ -103,6 +106,7 @@ for (let i = 0; i < args.length; i++) {
   else if (a === "--rollback") doRollback = true;
   else if (a === "--no-kernel") noKernel = true;
   else if (a === "--emit-harness-config") emitHarness = true;
+  else if (a === "--yes" || a === "-y") yesFlag = true;
   else if (a === "--verbose" || a === "-v") verbose = true;
   else if (a === "--model-tier") {
     const val = args[++i]?.toLowerCase();
@@ -111,6 +115,7 @@ for (let i = 0; i < args.length; i++) {
       process.exit(2);
     }
     modelTier = val;
+    modelTierExplicit = true;
   } else if (a === "--include-deprecated") skipDeprecated = false;
   else if (a === "--skip-deprecated") skipDeprecated = true;
   else if (a === "--prune-deprecated") pruneDeprecated = true;
@@ -265,15 +270,16 @@ Options:
   --model-tier <name>  Kernel preset: frontier or small (default: frontier)
                         frontier: concise invariants, evidence-gated [Beyond-Baseline]
                         small: explicit checklists, <=3 skills/turn, strict floor (no overrides)
+  --yes, -y            Skip interactive TTY prompts and accept resolved defaults
   --verbose, -v        Print per-file details during --dry-run.
   --include-deprecated Include deprecated skills (default: skip deprecated skills)
   --skip-deprecated    Skip deprecated skills during installation (default)
   --prune-deprecated   Remove previously owned skills that are now deprecated (default)
   --keep-deprecated    Retain previously installed deprecated skills on disk
-  --tier <name>        Install tier: core, extended, or full (default: core)
-                        core: ~35 foundational skills (ODD harness, quality, testing, UI, essential stack)
-                        extended: core + dev roles, frameworks & extra tools (~100 skills)
-                        full: all skills in catalog
+  --tier <name>        Install tier: full, extended, or core (default: full; small model-tier defaults to core)
+                        full: all active entries in catalog
+                        extended: core + dev roles, frameworks & extra tools
+                        core: essential foundation only (ODD harness, quality, testing, UI/backend gates)
                         Tier-0 kernel skills always install, regardless of the tier.
   --help, -h           Show this help
 
@@ -989,7 +995,7 @@ function installSkill(srcSkillDir, destSkillsDir, generation, entriesAcc) {
   }
 }
 
-function main() {
+async function main() {
   if (doUninstall) {
     cmdUninstall();
     return;
@@ -999,10 +1005,31 @@ function main() {
     return;
   }
 
+  const resolvedOpts = await resolveInstallOptions({
+    flags: {
+      tier: selectedTier,
+      tierExplicit,
+      modelTier,
+      modelTierExplicit,
+      yes: yesFlag,
+      dryRun,
+      uninstall: doUninstall,
+      rollback: doRollback,
+      only: Boolean(onlyCategories),
+      skills: Boolean(onlySkills),
+    },
+  });
+  if (!resolvedOpts.ok) {
+    console.error(`\n❌ ${resolvedOpts.error}`);
+    process.exit(resolvedOpts.exitCode ?? 2);
+  }
+  selectedTier = resolvedOpts.tier;
+  modelTier = resolvedOpts.modelTier;
+
   console.log("📦 Skill Installer (Cross-Tool Distribution)\n");
   console.log(`Catalog: ${CATALOG_ROOT}`);
   console.log(`Platform: ${platform()}`);
-  console.log(`Mode: ${useSymlink ? "symlink" : "copy"}${dryRun ? " (dry-run)" : ""}\n`);
+  console.log(`Mode: ${useSymlink ? "symlink" : "copy"}${dryRun ? " (dry-run)" : ""} · tier: ${selectedTier} · model-tier: ${modelTier}\n`);
 
   const home = homedir();
   const detected = skipDetect
@@ -1202,7 +1229,7 @@ function verifyActivation(target, injectResults, dryRun) {
   }
 
   if (dryRun) {
-    console.log(`\n✨ Dry-run plan complete${verbose ? "" : " (pass --verbose for per-file lines)"}. No changes written.`);
+    console.log(`\n✨ Dry-run plan complete${verbose ? "" : " (pass --verbose for per-file lines)"}. Resolved: --tier ${selectedTier} --model-tier ${modelTier} (add --yes to skip prompts). No changes written.`);
     return;
   }
 
@@ -1217,4 +1244,7 @@ function verifyActivation(target, injectResults, dryRun) {
   console.log(`\n✨ Done. Restart your AI tools to load the new skills.`);
 }
 
-main();
+main().catch((err) => {
+  console.error(`❌ Installer fatal error: ${err?.message || err}`);
+  process.exit(1);
+});
