@@ -149,3 +149,76 @@ test("R2 validate-skills: single SKILL.md target skips repo-wide index-sync chec
   assert.equal(res.status, 0, res.stdout || res.stderr);
   assert.ok(!res.stdout.includes("index-sync-skills-missing"), res.stdout);
 });
+
+test("R3 token-audit: data-token-audit-ignore on preceding CLOSED element does NOT leak to next element", (t) => {
+  const dir = tempDir(t, "r3-ta-leak-");
+  writeFileSync(
+    join(dir, "Leak.tsx"),
+    'export const Leak = () => (\n  <div data-token-audit-ignore>\n    <span className="bg-white">hi</span>\n  </div>\n);\n',
+    "utf8"
+  );
+  const res = spawnSync(process.execPath, [join(ROOT, "05-frontend", "design-driven", "scripts", "token-audit.mjs"), "--srcDir", dir], { encoding: "utf8" });
+  assert.equal(res.status, 1, `Expected bg-white on <span> to be flagged, not suppressed by parent <div>!\n${res.stdout}`);
+});
+
+test("R3 verify-frontend-gates: allows zoomable maximum-scale=1.5", (t) => {
+  const web = tempDir(t, "r3-vp-");
+  mkdirSync(join(web, "src"), { recursive: true });
+  writeFileSync(join(web, "src", "main.ts"), "export const ok = 1;\n", "utf8");
+  writeFileSync(join(web, "index.html"), '<!doctype html><html><head><meta name="viewport" content="width=device-width, maximum-scale=1.5"></head></html>\n', "utf8");
+  const res = spawnSync(process.execPath, [join(ROOT, "05-frontend", "design-driven", "scripts", "verify-frontend-gates.mjs"), "--srcDir", join(web, "src"), "--webDir", web, "--skip-build-config", "--json"], { encoding: "utf8" });
+  assert.ok(!res.stdout.includes("zoom-disabled-viewport"), `maximum-scale=1.5 must not fail zoom-disabled-viewport:\n${res.stdout}`);
+});
+
+test("R3 verify-backend-gates: ignores English verb 'delete' in error message template literal", (t) => {
+  const dir = tempDir(t, "r3-be-sql-");
+  mkdirSync(join(dir, "src"), { recursive: true });
+  writeFileSync(join(dir, "src", "svc.ts"), "export function fail(id: string) { throw new Error(`Failed to delete ${id}`); }\n", "utf8");
+  const res = spawnSync(process.execPath, [join(ROOT, "04-backend", "backend-driven", "scripts", "verify-backend-gates.mjs"), "--srcDir", join(dir, "src"), "--rootDir", dir, "--json"], { encoding: "utf8" });
+  assert.ok(!res.stdout.includes("raw-sql-interpolation"), `Error string must not trigger raw-sql-interpolation:\n${res.stdout}`);
+});
+
+test("R3 check-limiters: /metrics does NOT match /me session endpoint", (t) => {
+  const dir = tempDir(t, "r3-lim-");
+  writeFileSync(join(dir, "app.routes.ts"), 'router.post("/login", sharedLimiter, a);\nrouter.get("/metrics", sharedLimiter, b);\n', "utf8");
+  const res = spawnSync(process.execPath, [join(ROOT, "04-backend", "rate-limiting-design", "scripts", "check-limiters.mjs"), "--srcDir", dir], { encoding: "utf8" });
+  assert.equal(res.status, 0, `/metrics must not collide with /me:\n${res.stdout}`);
+});
+
+test("R3 check-module-level-loads: allows arrow-function wrapper export const getStripe = () => loadStripe(k)", (t) => {
+  const dir = tempDir(t, "r3-ml-");
+  writeFileSync(join(dir, "s.ts"), 'export const getStripe = () => loadStripe("pk_test");\n', "utf8");
+  const res = spawnSync(process.execPath, [join(ROOT, "05-frontend", "lazy-loading-patterns", "scripts", "check-module-level-loads.mjs"), "--srcDir", dir], { encoding: "utf8" });
+  assert.equal(res.status, 0, `Arrow wrapper must not fail module-level-load:\n${res.stdout}`);
+});
+
+test("R3 generate-frontend-types: handles @default('{}') braces and enum @map + inline // comment", (t) => {
+  const dir = tempDir(t, "r3-prisma-");
+  const schema = join(dir, "schema.prisma");
+  const out = join(dir, "types.ts");
+  writeFileSync(
+    schema,
+    [
+      "enum Role {",
+      "  ADMIN // super user",
+      '  USER @map("user")',
+      "}",
+      "model Widget {",
+      "  id String @id",
+      '  meta Json @default("{}")',
+      "  name String",
+      "}",
+    ].join("\n"),
+    "utf8"
+  );
+  const res = spawnSync(process.execPath, [join(ROOT, "04-backend", "prisma-frontend-types", "scripts", "generate-frontend-types.mjs"), "--schemaPath", schema, "--outputPath", out], { encoding: "utf8" });
+  assert.equal(res.status, 0, res.stdout || res.stderr);
+  const ts = readFileSync(out, "utf8");
+  assert.ok(ts.includes('| "ADMIN"'), `ADMIN enum polluted:\n${ts}`);
+  assert.ok(ts.includes('| "USER"'), `USER enum polluted:\n${ts}`);
+  assert.ok(ts.includes("name: string;"), `name field dropped after @default('{}'):\n${ts}`);
+});
+
+test("R3 agent-roster apply.mjs: missing --config value exits 2 cleanly", () => {
+  assert.equal(spawnSync(process.execPath, [join(ROOT, "00-meta-skills", "agent-roster", "scripts", "apply.mjs"), "--config"], { encoding: "utf8" }).status, 2);
+});

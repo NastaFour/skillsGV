@@ -254,7 +254,7 @@ function runV4StaticChecks(srcDir, files, signals) {
         });
       }
 
-      if (/<meta\b[^>]*name=["']viewport["'][^>]*>/i.test(line) && /(?:maximum-scale\s*=\s*1(?:\.0)?\b|user-scalable\s*=\s*no)/i.test(line)) {
+      if (/<meta\b[^>]*name=["']viewport["'][^>]*>/i.test(line) && /(?:maximum-scale\s*=\s*1(?:\.0)?(?![\d.])|user-scalable\s*=\s*no)/i.test(line)) {
         findings.push({
           severity: "error",
           check: "zoom-disabled-viewport",

@@ -83,7 +83,8 @@ for (const file of srcFiles) {
       if (hc.regex.test(line)) {
         const trimmed = line.trim();
         const isDeclOnly = /^(?:export\s+(?:default\s+)?)?(?:async\s+)?(?:function|class)\b/.test(trimmed);
-        if (depthBeforeLine === 0 && !isDeclOnly) {
+        const isArrowWrapper = /(?:const|let|var)\s+\w+\s*=\s*(?:async\s+)?(?:\([^)]*\)|[A-Za-z_$][\w$]*)\s*=>/.test(trimmed);
+        if (depthBeforeLine === 0 && !isDeclOnly && !isArrowWrapper && !/^\s*(?:\/\/|\/\*|\*)/.test(line)) {
           issues.push({
             severity: "error",
             check: "module-level-load",

@@ -55,8 +55,8 @@ for (const file of routeFiles) {
 // Check for limiters applied to both login and session paths
 for (const [limiter, usages] of limiterMap) {
   const allPaths = usages.flatMap((u) => u.paths);
-  const hasLogin = allPaths.some((p) => /\/login|\/register|\/forgot/i.test(p));
-  const hasSession = allPaths.some((p) => /\/me|\/refresh|\/logout/i.test(p));
+  const hasLogin = allPaths.some((p) => /\/(?:login|register|forgot)(?:[\/?#]|$)/i.test(p));
+  const hasSession = allPaths.some((p) => /\/(?:me|refresh|logout)(?:[\/?#]|$)/i.test(p));
 
   if (hasLogin && hasSession) {
     issues.push({

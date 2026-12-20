@@ -84,10 +84,10 @@ function parseArgs(argv) {
   };
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
-    if (a === "--runtime") opts.runtime = argv[++i];
-    else if (a === "--config") opts.config = resolve(argv[++i]);
-    else if (a === "--profiles") opts.profilesPath = resolve(argv[++i]);
-    else if (a === "--roster") opts.rosterPath = resolve(argv[++i]);
+    if (a === "--runtime") { const v = argv[++i]; if (!v) { console.error("--runtime requires a value"); process.exit(2); } opts.runtime = v; }
+    else if (a === "--config") { const v = argv[++i]; if (!v) { console.error("--config requires a path"); process.exit(2); } opts.config = resolve(v); }
+    else if (a === "--profiles") { const v = argv[++i]; if (!v) { console.error("--profiles requires a path"); process.exit(2); } opts.profilesPath = resolve(v); }
+    else if (a === "--roster") { const v = argv[++i]; if (!v) { console.error("--roster requires a path"); process.exit(2); } opts.rosterPath = resolve(v); }
     else if (a === "--dry-run") opts.dryRun = true;
     else if (a === "--apply") opts.apply = true;
     else if (a === "--json") opts.json = true;
@@ -349,14 +349,27 @@ function findNamedObjectAtDepth(text, sectionOpen, sectionClose, name) {
   let depth = 0;
   let inStr = false;
   let esc = false;
+  let inLineComment = false;
+  let inBlockComment = false;
   for (let i = sectionOpen; i <= sectionClose; i++) {
     const ch = text[i];
+    const next = text[i + 1];
+    if (inLineComment) {
+      if (ch === "\n") inLineComment = false;
+      continue;
+    }
+    if (inBlockComment) {
+      if (ch === "*" && next === "/") { inBlockComment = false; i++; }
+      continue;
+    }
     if (inStr) {
       if (esc) esc = false;
       else if (ch === "\\") esc = true;
       else if (ch === '"') inStr = false;
       continue;
     }
+    if (ch === "/" && next === "/") { inLineComment = true; i++; continue; }
+    if (ch === "/" && next === "*") { inBlockComment = true; i++; continue; }
     if (ch === '"') {
       if (depth === 1) {
         keyRe.lastIndex = i;
@@ -1181,6 +1194,11 @@ function main() {
   else runList(opts, roster, profile);
 }
 
-if (process.argv[1] && resolve(process.argv[1]) === resolve(fileURLToPath(import.meta.url))) {
+const isMainEntry =
+  Boolean(process.argv[1]) &&
+  (process.platform === "win32"
+    ? resolve(process.argv[1]).toLowerCase() === resolve(fileURLToPath(import.meta.url)).toLowerCase()
+    : resolve(process.argv[1]) === resolve(fileURLToPath(import.meta.url)));
+if (isMainEntry) {
   main();
 }

@@ -372,7 +372,7 @@ async function collectPageMetrics(page, viewportName, viewport) {
       if (!isVisible(p)) continue;
       const ff = getComputedStyle(p).fontFamily || "";
       const txt = (p.textContent || "").trim();
-      if (txt.length > 20 && /\b(mono|courier|consolas|fira\s*code|jetbrains)\b/i.test(ff)) {
+      if (txt.length > 20 && /(?:monospace|ui-monospace|sfmono|\b(?:mono|courier|consolas|fira\s*code|jetbrains)\b)/i.test(ff)) {
         monoProseNodes.push({ selector: "p", textPreview: txt.slice(0, 60) });
       }
     }

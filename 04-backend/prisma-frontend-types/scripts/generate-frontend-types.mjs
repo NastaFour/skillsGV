@@ -47,8 +47,7 @@ if (!existsSync(schemaPath)) {
 
 const schema = readFileSync(schemaPath, "utf8");
 
-// Parse models
-const modelRegex = /model\s+(\w+)\s*\{([^}]*)\}/g;
+// Parse enums (strip inline // comments and @map(...) attributes cleanly)
 const enumRegex = /enum\s+(\w+)\s*\{([^}]*)\}/g;
 
 const enums = new Map();
@@ -57,22 +56,34 @@ while ((enumMatch = enumRegex.exec(schema)) !== null) {
   const enumName = enumMatch[1];
   const values = enumMatch[2]
     .split("\n")
-    .map((l) => l.trim())
-    .filter((l) => l && !l.startsWith("//"));
+    .map((l) => l.replace(/\/\/.*$/, "").replace(/@map\([^)]*\)/g, "").trim())
+    .filter((l) => l && !l.startsWith("@@"))
+    .map((l) => l.split(/\s+/)[0])
+    .filter((l) => /^\w+$/.test(l));
   enums.set(enumName, values);
 }
 
+// Parse models with balanced braces so @default("{}") never truncates a model body
 const models = new Map();
+const modelHeaderRe = /model\s+(\w+)\s*\{/g;
 let modelMatch;
-while ((modelMatch = modelRegex.exec(schema)) !== null) {
+while ((modelMatch = modelHeaderRe.exec(schema)) !== null) {
   const modelName = modelMatch[1];
-  const body = modelMatch[2];
+  const bodyStart = modelMatch.index + modelMatch[0].length;
+  let depth = 1;
+  let pos = bodyStart;
+  while (pos < schema.length && depth > 0) {
+    if (schema[pos] === "{") depth++;
+    else if (schema[pos] === "}") depth--;
+    pos++;
+  }
+  const body = schema.slice(bodyStart, Math.max(bodyStart, pos - 1));
   const fields = [];
   for (const line of body.split("\n")) {
-    const trimmed = line.trim();
-    if (!trimmed || trimmed.startsWith("//") || trimmed.startsWith("@@")) continue;
-    // Match: fieldName Type[]? @... (with optional trailing // comment)
-    const fieldMatch = trimmed.match(/^(\w+)\s+(\w+)(\[\])?(\?)?\s*(?:@[^/]*?)?(?:\/\/.*)?$/);
+    const trimmed = line.replace(/\/\/.*$/, "").trim();
+    if (!trimmed || trimmed.startsWith("@@")) continue;
+    // Match: fieldName Type[]? @...
+    const fieldMatch = trimmed.match(/^(\w+)\s+(\w+)(\[\])?(\?)?(?:\s+@.*)?$/);
     if (fieldMatch) {
       const [, name, type, isArray, optional] = fieldMatch;
       fields.push({ name, type, isArray: Boolean(isArray), optional: Boolean(optional) });

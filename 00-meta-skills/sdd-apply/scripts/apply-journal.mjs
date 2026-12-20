@@ -179,14 +179,18 @@ export function restoreDisplacedLock(paths, stealPath) {
       sleepSync(POLL_MS);
       continue;
     }
+    let writeErr = null;
     try {
       writeSync(fd, displaced);
       fsyncSync(fd);
     } catch (err) {
-      try { unlinkSync(paths.lockPath); } catch { /* best effort: drop our partial restore */ }
-      throw err;
+      writeErr = err;
     } finally {
       closeSync(fd);
+    }
+    if (writeErr) {
+      try { unlinkSync(paths.lockPath); } catch { /* best effort: drop our partial restore */ }
+      throw writeErr;
     }
     unlinkSync(stealPath); // canonical slot holds the original bytes again
     return true;
@@ -214,8 +218,12 @@ export function restoreDisplacedLock(paths, stealPath) {
  */
 function recoverOrphanLock(paths, staleMs) {
   emit(`recovering orphan lock older than ${staleMs} ms: ${paths.lockPath}`);
+  if (!existsSync(paths.lockPath)) {
+    return false; // stale lock vanished before we could read it -> retry loop with --wait
+  }
   const staleToken = readLockToken(paths.lockPath);
   if (!staleToken) {
+    if (!existsSync(paths.lockPath)) return false;
     throw new JournalError(3, `orphan lock has no readable token; remove it manually after checking no writer is active: ${paths.lockPath}`);
   }
   const stealPath = `${paths.lockPath}.steal-${randomUUID()}`;
