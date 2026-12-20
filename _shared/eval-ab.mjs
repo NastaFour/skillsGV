@@ -325,7 +325,7 @@ export function runAbLoop({
       const bareRun = agentRunner(pair.barePrompt);
       const bareFailed = (bareRun.exitCode !== undefined && bareRun.exitCode !== 0) || Boolean(bareRun.timedOut);
       const bareScore = bareFailed
-        ? { totalScore: 0, complianceRate: 0, passedChecks: [] }
+        ? { totalScore: 0, complianceRate: 0, passedChecks: 0 }
         : scoreRubric(bareRun.stdout, item.expectations);
       const bareArm = {
         arm: "bare",
@@ -341,7 +341,7 @@ export function runAbLoop({
       const skillRun = agentRunner(pair.skillPrompt);
       const skillFailed = (skillRun.exitCode !== undefined && skillRun.exitCode !== 0) || Boolean(skillRun.timedOut);
       const skillScore = skillFailed
-        ? { totalScore: 0, complianceRate: 0, passedChecks: [] }
+        ? { totalScore: 0, complianceRate: 0, passedChecks: 0 }
         : scoreRubric(skillRun.stdout, item.expectations);
       const skillArm = {
         arm: "skill",

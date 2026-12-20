@@ -471,7 +471,7 @@ function computeOpenCodePlan(text, roster, profile) {
 
   for (const agent of roster.agents) {
     const desired = desiredModelFor(agent, profile);
-    const block = findNamedObject(
+    const block = findNamedObjectAtDepth(
       text,
       sectionOpen,
       sectionRange.close,
@@ -619,16 +619,56 @@ function computeProviderPlan(text, providers) {
     const joined = missing
       .map(({ id, desired }) => `"${id}": ${serializeEntry(desired, entryIndent, eol)}`)
       .join(`,${eol}${entryIndent}`);
-    if (content.trim() === "") {
+    // JSONC-aware forward scan for the last real token inside the provider section,
+    // so trailing inline comments and standalone comment lines never misplace the comma.
+    let lastTokenIdx = sectionOpen;
+    let inStr = false;
+    let esc = false;
+    let inLine = false;
+    let inBlock = false;
+    for (let i = sectionOpen + 1; i < sectionClose; i++) {
+      const ch = text[i];
+      const next = text[i + 1];
+      if (inLine) {
+        if (ch === "\n") inLine = false;
+        continue;
+      }
+      if (inBlock) {
+        if (ch === "*" && next === "/") { inBlock = false; i++; }
+        continue;
+      }
+      if (inStr) {
+        if (esc) esc = false;
+        else if (ch === "\\") esc = true;
+        else if (ch === '"') inStr = false;
+        lastTokenIdx = i;
+        continue;
+      }
+      if (ch === "/" && next === "/") { inLine = true; i++; continue; }
+      if (ch === "/" && next === "*") { inBlock = true; i++; continue; }
+      if (ch === '"') { inStr = true; lastTokenIdx = i; continue; }
+      if (!/\s/.test(ch)) lastTokenIdx = i;
+    }
+    if (lastTokenIdx === sectionOpen && content.trim() === "") {
       segments.push({ start: sectionOpen + 1, end: sectionClose, text: `${eol}${entryIndent}${joined}${eol}${closeIndent}` });
+    } else if (lastTokenIdx === sectionOpen) {
+      // Comment-only section: preserve comments and append entries before closing brace.
+      const precededByNl = /\r?\n[ \t]*$/.test(content);
+      segments.push(
+        precededByNl
+          ? { start: closeLineStart, end: closeLineStart, text: `${entryIndent}${joined}${eol}` }
+          : { start: sectionClose, end: sectionClose, text: `${eol}${entryIndent}${joined}${eol}${closeIndent}` }
+      );
     } else {
-      let insertAt = sectionClose - 1;
-      while (insertAt > sectionOpen && /\s/.test(text[insertAt])) insertAt--;
-      const alreadyHasComma = text[insertAt] === ",";
-      const lineStart = text.lastIndexOf("\n", insertAt) + 1;
-      const onCommentLine = /^\s*\/\//.test(text.slice(lineStart, insertAt + 1));
-      const prefix = alreadyHasComma || onCommentLine ? "" : ",";
-      segments.push({ start: insertAt + 1, end: insertAt + 1, text: `${prefix}${eol}${entryIndent}${joined}` });
+      if (text[lastTokenIdx] !== ",") {
+        segments.push({ start: lastTokenIdx + 1, end: lastTokenIdx + 1, text: "," });
+      }
+      const precededByNl = /\r?\n[ \t]*$/.test(text.slice(lastTokenIdx + 1, sectionClose));
+      segments.push(
+        precededByNl
+          ? { start: closeLineStart, end: closeLineStart, text: `${entryIndent}${joined}${eol}` }
+          : { start: sectionClose, end: sectionClose, text: `${eol}${entryIndent}${joined}${eol}${closeIndent}` }
+      );
     }
   } else {
     // No provider section yet: create it at the top level of the root object.

@@ -30,6 +30,8 @@ TEXT_LIKE_SUFFIXES = {
     ".md", ".markdown", ".mdx", ".txt", ".json", ".jsonc", ".yaml", ".yml",
     ".toml", ".xml", ".html", ".htm", ".svg", ".csv", ".ini", ".cfg",
     ".env", ".sh", ".ps1", ".py", ".js", ".mjs", ".cjs", ".ts", ".tsx", ".jsx",
+    ".bat", ".cmd", ".luau", ".sql", ".rst", ".log", ".conf",
+    ".rb", ".go", ".rs", ".java", ".c", ".cpp", ".h",
 }
 
 INVISIBLE_UNICODE_MAP: Dict[int, str] = {
@@ -767,14 +769,51 @@ def analyze_file(
     is_text_like = (
         file_path.suffix.lower() in TEXT_LIKE_SUFFIXES
         or file_path.name in ("SKILL.md", "AGENTS.md", "CLAUDE.md", "GEMINI.md", ".env", ".cursorrules", ".windsurfrules")
+        or file_path.name.lower() in ("readme", "makefile", "dockerfile")
         or file_path.name.startswith(".env.")
     )
+    bom_len = 0
     if raw_bytes.startswith(b"\xff\xfe\x00\x00"):
+        bom_len = 4
         text = raw_bytes.decode("utf-32-le", errors="replace").lstrip("\ufeff")
     elif raw_bytes.startswith(b"\x00\x00\xfe\xff"):
+        bom_len = 4
         text = raw_bytes.decode("utf-32-be", errors="replace").lstrip("\ufeff")
     elif raw_bytes.startswith((b"\xff\xfe", b"\xfe\xff")):
+        bom_len = 2
         text = raw_bytes.decode("utf-16", errors="replace").lstrip("\ufeff")
+    if bom_len:
+        payload = raw_bytes[bom_len:]
+        # Spoofed UTF-16/UTF-32 BOM prepended to plain UTF-8/ASCII bytes turns ASCII
+        # pairs/quads into CJK/garbled codepoints; scan the raw UTF-8 view too.
+        if payload and (
+            len(payload) % bom_len != 0
+            or (
+                payload.count(b"\x00") < (1 if len(payload) < 8 else len(payload) // 8)
+                and sum(1 for b in payload if b in (9, 10, 13) or 32 <= b <= 126) / len(payload) >= 0.70
+            )
+        ):
+            findings.append(
+                ForensicFinding(
+                    where_file=str(file_path),
+                    where_line=1,
+                    where_col_range="1-4",
+                    where_byte_offset=f"byte 0-{bom_len}",
+                    where_surface="BOM Mismatch / Possible Encoding Smuggling",
+                    what_raw_payload=f"BOM ({raw_bytes[:bom_len].hex()}) on non-matching payload",
+                    what_decoded_payload="payload also scanned as UTF-8",
+                    what_canonical_translation="POSIBLE BYPASS DE ESCANEO CON BOM FALSO",
+                    what_category="Evasion / BOM Smuggling",
+                    what_explanation="El archivo declara un BOM UTF-16/UTF-32 pero su contenido carece del patrón de bytes esperado; se inspecciona también como UTF-8.",
+                    origin_source=resolve_git_origin(file_path, 1),
+                    origin_sha256=sha256,
+                    rule_id="PS-BOM-MISMATCH",
+                    severity="HIGH",
+                    confidence=0.90,
+                )
+            )
+            utf8_view = payload.decode("utf-8", errors="replace").lstrip("\ufeff")
+            text = f"{text}\n{utf8_view}" if text else utf8_view
     elif b"\x00" in raw_bytes:
         if is_text_like:
             findings.append(

@@ -312,7 +312,7 @@ function scanScriptFile(skillName, filePath, relPath) {
   let sinkLine = -1;
   for (let idx = 0; idx < lines.length; idx++) {
     const trimmed = lines[idx].trim();
-    if (isCommentLine(trimmed)) continue;
+    if (isCommentLine(trimmed, fileExt)) continue;
     if (sourceLine === -1 && TAINT_SOURCE_RE.test(lines[idx])) sourceLine = idx + 1;
     if (sinkLine === -1 && TAINT_SINK_RE.test(lines[idx])) sinkLine = idx + 1;
   }

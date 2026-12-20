@@ -279,7 +279,7 @@ function releaseLock(paths, ownerToken = null) {
   try {
     if (ownerToken) {
       const current = readLockToken(paths.lockPath);
-      if (current && current !== ownerToken) return; // never delete another writer's live lock
+      if (current !== ownerToken) return; // fail-closed: never delete empty/unreadable or another writer's live lock
     }
     unlinkSync(paths.lockPath);
   } catch {

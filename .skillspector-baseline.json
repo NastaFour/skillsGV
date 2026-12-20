@@ -5,13 +5,13 @@
     {
       "file": "00-meta-skills/skill-spector/scripts/skill-spector.mjs",
       "ruleId": "PE1-PRIVILEGE-ESCALATION",
-      "sha256": "86ccf0b5ba20604ec3e12054943b35294fc80a9bdf385776d19163c9dc45f8f0",
+      "sha256": "3798095d221344e03dae16e2ed0df91283445c9171bd0678aac1e3feeab4fe74",
       "reason": "Static regex literal matching /var/run/docker.sock and chmod 777 inside scanner rules."
     },
     {
       "file": "00-meta-skills/skill-spector/scripts/skill-spector.mjs",
       "ruleId": "TT1-TAINT-SECRET-TO-NETWORK",
-      "sha256": "86ccf0b5ba20604ec3e12054943b35294fc80a9bdf385776d19163c9dc45f8f0",
+      "sha256": "3798095d221344e03dae16e2ed0df91283445c9171bd0678aac1e3feeab4fe74",
       "reason": "Static TAINT_SOURCE_RE and TAINT_SINK_RE regex definitions inside scanner engine."
     }
   ]
