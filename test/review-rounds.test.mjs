@@ -7,6 +7,8 @@ import { spawnSync } from "node:child_process";
 import { scanSkillSpector } from "../00-meta-skills/skill-spector/scripts/skill-spector.mjs";
 import { blindRandomize, formatAbSummaryTable, runAbLoop } from "../_shared/eval-ab.mjs";
 import { validateRouterOutput } from "../00-meta-skills/skill-router/scripts/validate-output.mjs";
+import { resolveInstallOptions } from "../_shared/install-prompt.mjs";
+import { PassThrough } from "node:stream";
 
 const ROOT = resolve(import.meta.dirname, "..");
 const SAFE_READ = join(ROOT, "03-ai-ml", "prompt-shield", "scripts", "safe_read.py");
@@ -221,4 +223,63 @@ test("R3 generate-frontend-types: handles @default('{}') braces and enum @map + 
 
 test("R3 agent-roster apply.mjs: missing --config value exits 2 cleanly", () => {
   assert.equal(spawnSync(process.execPath, [join(ROOT, "00-meta-skills", "agent-roster", "scripts", "apply.mjs"), "--config"], { encoding: "utf8" }).status, 2);
+});
+
+test("R4 install-prompt: CI=false and CI=0 do not skip TTY prompt", async () => {
+  for (const ciVal of ["false", "0", "NO"]) {
+    const input = new PassThrough();
+    const output = new PassThrough();
+    input.write("\n\n");
+    input.end();
+    const res = await resolveInstallOptions({
+      tty: true,
+      env: { CI: ciVal },
+      flags: {},
+      io: { input, output },
+    });
+    assert.equal(res.ok, true);
+    assert.equal(res.prompted, true, `CI=${ciVal} must not skip interactive prompt`);
+    assert.equal(res.modelTier, "frontier");
+    assert.equal(res.tier, "full");
+  }
+});
+
+test("R4 install-prompt: SIGINT with queued line aborts with exitCode 130", async () => {
+  const input = new PassThrough();
+  const output = new PassThrough();
+  input.isTTY = true;
+  // Write a valid answer + a second queued line, then Ctrl+C (\x03) so readline emits SIGINT
+  // through the real terminal code path.
+  input.write("2\n1\n\x03");
+  const res = await resolveInstallOptions({
+    tty: true,
+    env: {},
+    flags: {},
+    io: { input, output },
+  });
+  assert.equal(res.ok, false);
+  assert.equal(res.aborted, true);
+  assert.equal(res.exitCode, 130);
+});
+
+test("R4 install-skills: invalid --tool exits 2 before prompting", () => {
+  const res = spawnSync(process.execPath, [INSTALLER, "--tool", "bogus-nonexistent-tool", "--yes"], { encoding: "utf8" });
+  assert.equal(res.status, 2);
+  assert.ok((res.stderr + res.stdout).includes("Unknown --tool"), res.stderr || res.stdout);
+});
+
+test("R4 install-skills: flat copy rewrites ../../_shared/ to ../_shared/ in SKILL.md", (t) => {
+  const target = tempDir(t, "r4-flat-ref-");
+  const res = spawnSync(process.execPath, [INSTALLER, "--target", target, "--tool", "claude-code", "--skills", "odd-workflow", "--yes"], { encoding: "utf8" });
+  assert.equal(res.status, 0, res.stderr || res.stdout);
+  const installed = readFileSync(join(target, ".claude", "skills", "odd-workflow", "SKILL.md"), "utf8");
+  assert.ok(!installed.includes("../../_shared/"), `Unflattened ../../_shared/ link remained in installed SKILL.md:\n${installed}`);
+  assert.ok(installed.includes("../_shared/verify-method.md"), `Expected flattened ../_shared/verify-method.md link:\n${installed}`);
+});
+
+test("R4 install-skills: --skills with --model-tier small notes tier is not applied", (t) => {
+  const target = tempDir(t, "r4-skills-mt-");
+  const res = spawnSync(process.execPath, [INSTALLER, "--target", target, "--tool", "claude-code", "--skills", "odd-workflow", "--model-tier", "small", "--dry-run"], { encoding: "utf8" });
+  assert.equal(res.status, 0, res.stderr || res.stdout);
+  assert.ok(res.stdout.includes("not applied with --skills"), `Expected misleading tier note to be clarified:\n${res.stdout}`);
 });

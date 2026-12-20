@@ -44,7 +44,7 @@ High-Risk items: **(1)** Irreversible data/schema/storage mutation, **(2)** Secu
 - **Proportionate Verification (`_shared/verify-method.md`)**:
   - `passive` (docs/comments/images): structural readback only.
   - `medium` (ordinary behavior): deterministic tests/gates + author check.
-  - `high` (High-Risk items `1–6`): deterministic tests/gates + **at most 1 independent blind critic/verifier** running [`_shared/verify-method.md`](../../_shared/verify-method.md) in an isolated scratch copy (`mktemp -d`, without `.git`, differential check on shared code). Max 1 correction pass + 1 scoped recheck; orchestrator owns the next step after exhaustion.
+  - `high` (High-Risk items `1–6`): deterministic tests/gates + **at most 1 independent blind critic/verifier** running [`_shared/verify-method.md`](../../_shared/verify-method.md) in an isolated scratch copy (`mktemp -d`, without `.git`, differential check on shared code). Max 1 correction pass + 1 scoped recheck (a second correction only if the same blocker still fails); orchestrator owns the next step after exhaustion.
 - **Scratch Discipline**: Subagents report scratch paths rather than deleting outside directories.
 
 ## Floor, Not Ceiling (Model-Tiered)

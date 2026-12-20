@@ -69,7 +69,7 @@ node 00-meta-skills/skill-sync/scripts/install-skills.mjs
 Agregar una skill nueva (los gates son obligatorios y viven en el mismo commit):
 
 1. Crearla con `skill-creator`: nombre lowercase-hyphen igual a la carpeta, descripción de una línea trigger-first, `allowed-tools` presente.
-2. Registrarla en `SKILLS.md` (tabla de su categoría + contador actualizado) y en `AGENTS.md` (tabla de categorías + Auto-Invoke List) en el mismo PR: el validador estricto falla si los índices quedan desincronizados.
+2. Registrarla en `catalog.json` y en `SKILLS.md` (tabla de su categoría + contador actualizado) en el mismo PR: el validador estricto falla si los índices quedan desincronizados.
 3. Gate mecánico: `node 00-meta-skills/skill-validator/scripts/validate-skills.mjs --strict` debe terminar en exit 0.
 4. Regenerar los índices derivados: `node 00-meta-skills/skill-loader/scripts/skills-loader.mjs --emit-registry` (actualiza `.atl/skill-registry.md`; si cambió el texto de una skill Tier 0, también `--emit-tier0`).
 5. Si la skill solapa semánticamente con otra, delimitar el grupo en `00-meta-skills/skill-router/references/overlap-matrix.json` y agregar el fixture correspondiente en `overlap-smoke-tests.json`.
@@ -78,12 +78,12 @@ Agregar una skill nueva (los gates son obligatorios y viven en el mismo commit):
 
 | Síntoma | Fix |
 |---|---|
-| `--strict` falla con `index-sync-missing-skill` o `registry-entry-missing` | La skill nueva no está registrada: sumarla a `SKILLS.md` y `AGENTS.md` en el mismo commit y regenerar el registro con `--emit-registry`. |
-| Contador desactualizado en prosa («N skills») tras alta o baja | Actualizar el contador en `SKILLS.md`, `AGENTS.md`, `README.md`, `README.es.md` y `harness-map.md`, y regenerar con `--emit-registry`; buscar el número viejo para cazar residuos. |
+| `--strict` falla con `index-sync-missing-skill` o `registry-entry-missing` | La skill nueva no está registrada: sumarla a `catalog.json` y `SKILLS.md` en el mismo commit y regenerar el registro con `--emit-registry`. |
+| Contador desactualizado en prosa («N skills») tras alta o baja | Actualizar el contador en `catalog.json`, `SKILLS.md`, `AGENTS.md`, `README.md`, `README.es.md`, `gentle-ai-dsh/README.md` y `harness-map.md`, y regenerar con `--emit-registry`; buscar el número viejo para cazar residuos. |
 | Router devuelve un primario equivocado | Trigger demasiado genérico compartido entre skills: afilar los triggers del frontmatter y cubrir el caso con un fixture. |
 
 ## Referencias
 
 - [skill-sync](../skill-sync/SKILL.md) — instalador cross-tool y estrategias de sincronización.
-- [AGENTS.md](../../AGENTS.md) — reglas globales, arranque del harness y Auto-Invoke List.
+- [AGENTS.md](../../AGENTS.md) — reglas globales y arranque del harness.
 - [SKILLS.md](../../SKILLS.md) — índice completo del catálogo.

@@ -977,7 +977,8 @@ function fixCrossSkillRefs(skillDestDir) {
     .replace(
       /\.\.\/\.\.\/professional-planner\/SKILL\.md/g,
       "../professional-planner/SKILL.md"
-    );
+    )
+    .replace(/\.\.\/\.\.\/_shared\//g, "../_shared/");
   if (rewritten !== src) {
     writeFileSync(skillFile, rewritten);
     console.log(`  🔧 flattened cross-skill references in SKILL.md`);
@@ -1029,32 +1030,6 @@ async function main() {
     return;
   }
 
-  const resolvedOpts = await resolveInstallOptions({
-    flags: {
-      tier: selectedTier,
-      tierExplicit,
-      modelTier,
-      modelTierExplicit,
-      yes: yesFlag,
-      dryRun,
-      uninstall: doUninstall,
-      rollback: doRollback,
-      only: Boolean(onlyCategories),
-      skills: Boolean(onlySkills),
-    },
-  });
-  if (!resolvedOpts.ok) {
-    console.error(`\n❌ ${resolvedOpts.error}`);
-    process.exit(resolvedOpts.exitCode ?? 2);
-  }
-  selectedTier = resolvedOpts.tier;
-  modelTier = resolvedOpts.modelTier;
-
-  console.log("📦 Skill Installer (Cross-Tool Distribution)\n");
-  console.log(`Catalog: ${CATALOG_ROOT}`);
-  console.log(`Platform: ${platform()}`);
-  console.log(`Mode: ${useSymlink ? "symlink" : "copy"}${dryRun ? " (dry-run)" : ""} · tier: ${selectedTier} · model-tier: ${modelTier}\n`);
-
   const home = homedir();
   const detected = skipDetect
     ? AGENT_TARGETS
@@ -1082,6 +1057,33 @@ async function main() {
     process.exit(1);
   }
 
+  const resolvedOpts = await resolveInstallOptions({
+    flags: {
+      tier: selectedTier,
+      tierExplicit,
+      modelTier,
+      modelTierExplicit,
+      yes: yesFlag,
+      dryRun,
+      uninstall: doUninstall,
+      rollback: doRollback,
+      only: Boolean(onlyCategories),
+      skills: Boolean(onlySkills),
+    },
+  });
+  if (!resolvedOpts.ok) {
+    console.error(`\n❌ ${resolvedOpts.error}`);
+    process.exit(resolvedOpts.exitCode ?? 2);
+  }
+  selectedTier = resolvedOpts.tier;
+  modelTier = resolvedOpts.modelTier;
+
+  const tierLabel = onlySkills && !tierExplicit ? `${selectedTier} (not applied with --skills)` : selectedTier;
+  console.log("📦 Skill Installer (Cross-Tool Distribution)\n");
+  console.log(`Catalog: ${CATALOG_ROOT}`);
+  console.log(`Platform: ${platform()}`);
+  console.log(`Mode: ${useSymlink ? "symlink" : "copy"}${dryRun ? " (dry-run)" : ""} · tier: ${tierLabel} · model-tier: ${modelTier}\n`);
+
   const currentMf = loadManifest();
   const nextGen = (currentMf && currentMf.generation ? currentMf.generation : 0) + 1;
   const entriesAcc = [];
@@ -1089,7 +1091,8 @@ async function main() {
   console.log(`🔍 Detected ${filtered.length} tool(s): ${filtered.map((t) => t.name).join(", ")}\n`);
 
   const skills = collectSkills(CATALOG_ROOT);
-  console.log(`📚 Found ${skills.length} skills in catalog${selectedTier !== "full" ? ` (tier: ${selectedTier})` : ""}${onlyCategories ? ` (filtered to: ${onlyCategories.join(", ")})` : ""}\n`);
+  const showTierNote = selectedTier !== "full" && (!onlySkills || tierExplicit);
+  console.log(`📚 Found ${skills.length} skills in catalog${showTierNote ? ` (tier: ${selectedTier})` : ""}${onlyCategories ? ` (filtered to: ${onlyCategories.join(", ")})` : ""}\n`);
 
   const deprecatedNames = skipDeprecated && pruneDeprecated ? collectDeprecatedNames(CATALOG_ROOT) : new Set();
 

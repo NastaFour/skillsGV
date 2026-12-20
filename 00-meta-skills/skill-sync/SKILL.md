@@ -23,10 +23,10 @@ The script auto-detects which of these are present and installs skills according
 | Claude Code | `~/.claude/` or `claude` on PATH | `~/.claude/skills/` |
 | OpenCode | `~/.config/opencode/` or `opencode` on PATH | `~/.config/opencode/skills/` |
 | Cursor | `~/.cursor/` | `~/.cursor/skills/` |
-| Copilot (VS Code) | `~/.copilot/` or VS Code user profile | `~/.copilot/skills/` |
+| Copilot (VS Code) | `~/.copilot/` | `~/.copilot/skills/` |
 | Codex | `~/.codex/` or `codex` on PATH | `~/.codex/skills/` |
 | Gemini CLI | `~/.gemini/` or `gemini` on PATH | `~/.gemini/skills/` |
-| Antigravity | `~/.gemini/antigravity/` | `~/.gemini/antigravity/skills/` |
+| Antigravity | `~/.gemini/antigravity/`, `~/.gemini/antigravity-cli/`, `~/.agents/`, or `antigravity`/`agy` on PATH | `~/.gemini/antigravity/skills/` (fallback: `~/.agents/skills/` if `~/.gemini/antigravity/` is absent) |
 | Kiro | `~/.kiro/` or `kiro` on PATH | `~/.kiro/skills/` |
 | Windsurf | `~/.codeium/windsurf/` | `~/.codeium/windsurf/skills/` |
 | DeepSeek IDE (TUI) | `~/.deepseek/` or `deepseek` on PATH | `~/.deepseek/skills/` |
@@ -110,7 +110,7 @@ The script uses Node's `fs.symlinkSync` with `type: 'junction'` on Windows. This
 
 ## 🚫 What's NOT Covered
 
-- MCP server configuration (this catalog has no MCP integration by design — see AGENTS.md)
+- MCP server provisioning/installation (`mcp-manifest.json` declares 6 optional MCP servers with documented fallbacks, but this script does not register or configure them in each tool)
 - Per-agent prompt customization (use agent-specific config files)
 - Updating skills in tools that are not running (you must restart the tool to re-read skills)
 

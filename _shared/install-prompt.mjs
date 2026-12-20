@@ -44,9 +44,11 @@ function isAbortError(err) {
 function makeLineReader(rl, output) {
   const queue = [];
   let closed = false;
+  let aborted = false;
   let waiting = null;
 
   rl.on("line", (line) => {
+    if (aborted) return;
     if (waiting) {
       const fn = waiting;
       waiting = null;
@@ -60,11 +62,13 @@ function makeLineReader(rl, output) {
     if (waiting) {
       const fn = waiting;
       waiting = null;
-      fn({ done: true, value: undefined });
+      fn({ aborted, done: true, value: undefined });
     }
   });
   rl.on("SIGINT", () => {
+    aborted = true;
     closed = true;
+    queue.length = 0;
     if (waiting) {
       const fn = waiting;
       waiting = null;
@@ -75,6 +79,7 @@ function makeLineReader(rl, output) {
   return {
     async ask(promptText) {
       output.write(promptText);
+      if (aborted) return { aborted: true, done: true, value: undefined };
       if (queue.length > 0) return { done: false, value: queue.shift() };
       if (closed) return { done: true, value: undefined };
       return new Promise((resolve) => {
@@ -113,9 +118,11 @@ export async function resolveInstallOptions({
   const baseModelTier = flags.modelTierExplicit && flags.modelTier ? flags.modelTier : (flags.modelTier || "frontier");
   const defaultTierFor = (mt) => (mt === "small" ? "core" : "full");
 
+  const ciRaw = env?.CI;
+  const isCi = Boolean(ciRaw) && !/^(?:0|false|no)$/i.test(String(ciRaw).trim());
   const skipInteractive =
     !tty ||
-    Boolean(env?.CI) ||
+    isCi ||
     Boolean(flags.yes) ||
     Boolean(flags.dryRun) ||
     Boolean(flags.uninstall) ||
@@ -137,7 +144,9 @@ export async function resolveInstallOptions({
 
   const input = io.input || process.stdin;
   const output = io.output || process.stdout;
-  const rl = createInterface({ input, output: undefined, terminal: Boolean(input.isTTY) });
+  const isTerminal = Boolean(input.isTTY);
+  // Enable readline echo on real TTYs so typed characters, backspace, and Enter work normally.
+  const rl = createInterface({ input, output: isTerminal ? output : undefined, terminal: isTerminal });
   const reader = makeLineReader(rl, output);
 
   try {
