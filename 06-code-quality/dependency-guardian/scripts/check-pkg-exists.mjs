@@ -22,7 +22,7 @@
 import { readFileSync, readdirSync, statSync, existsSync } from "node:fs";
 import { join, relative, dirname, basename, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
-import { execSync } from "node:child_process";
+import { execFileSync } from "node:child_process";
 import { walkFiles, readFileUtf8, buildResult, printResult, exitFromResultGuarded, runScriptGuarded, findProjectRoot } from "../../../_shared/script-utils.mjs";
 
 const __dirname = fileURLToPath(new URL(".", import.meta.url));
@@ -33,7 +33,15 @@ let target = null;
 let jsonOut = false;
 for (let i = 0; i < args.length; i++) {
   if (args[i] === "--staged") mode = "staged";
-  else if (args[i] === "--dir") { mode = "dir"; target = resolve(args[++i]); }
+  else if (args[i] === "--dir") {
+    const val = args[++i];
+    if (!val || val.startsWith("-")) {
+      console.error("--dir requires a path");
+      process.exit(2);
+    }
+    mode = "dir";
+    target = resolve(val);
+  }
   else if (args[i] === "--json") jsonOut = true;
   else if (args[i] === "--help" || args[i] === "-h") {
     console.log("Usage: check-pkg-exists.mjs [--staged | --dir <path>] [--json]");
@@ -82,8 +90,9 @@ const tsconfigCache = new Map();
 // (ts.readConfigFile) when available — handles extends, references, comments,
 // multi-line. Falls back to a regex heuristic if typescript is not installed.
 async function loadTsconfigPaths(fromFile) {
-  if (tsconfigCache.has(fromFile)) return tsconfigCache.get(fromFile);
-  let dir = dirname(fromFile);
+  const startDir = dirname(fromFile);
+  if (tsconfigCache.has(startDir)) return tsconfigCache.get(startDir);
+  let dir = startDir;
   let prefixes = [];
   for (let i = 0; i < 30; i++) {
     for (const name of ["tsconfig.json", "jsconfig.json"]) {
@@ -99,7 +108,7 @@ async function loadTsconfigPaths(fromFile) {
         prefixes = Object.keys(paths).map((k) => k.replace(/\*$/, ""));
         // If extends, follow it (TS does this in readConfigFile via parseJsonConfigFileContent,
         // but readConfigFile alone doesn't resolve extends. Practical heuristic: walk up.)
-        tsconfigCache.set(fromFile, prefixes);
+        tsconfigCache.set(startDir, prefixes);
         return prefixes;
       } catch {
         // typescript not installed OR parse failed — regex fallback below
@@ -122,7 +131,7 @@ async function loadTsconfigPaths(fromFile) {
     if (parent === dir) break;
     dir = parent;
   }
-  tsconfigCache.set(fromFile, prefixes);
+  tsconfigCache.set(startDir, prefixes);
   return prefixes;
 }
 
@@ -186,9 +195,12 @@ function isInstalled(pkg, fromFile) {
   return false;
 }
 
+const VALID_NPM_PKG_RE = /^(?:@[a-z0-9-~][a-z0-9-._~]*\/)?[a-z0-9-~][a-z0-9-._~]*$/;
+
 /** Check if a package exists in the public registry via pnpm view */
 async function registryHas(pkg) {
-  const raw = await runScriptGuarded(`pnpm view "${pkg}" version`, { timeoutMs: 15000 });
+  if (!VALID_NPM_PKG_RE.test(pkg)) return false;
+  const raw = await runScriptGuarded("pnpm", ["view", pkg, "version"], { timeoutMs: 15000 });
   if (raw.timedOut) return false;
   return raw.code === 0;
 }
@@ -216,8 +228,9 @@ async function mapWithConcurrency(items, limit, worker) {
 
 function getStagedFiles() {
   try {
-    const out = execSync("git diff --cached --name-only --diff-filter=ACMR", { encoding: "utf8" });
-    return out.split(/\r?\n/).filter(Boolean).map((p) => resolve(p));
+    const repoRoot = execFileSync("git", ["rev-parse", "--show-toplevel"], { encoding: "utf8", timeout: 10000 }).trim();
+    const out = execFileSync("git", ["diff", "--cached", "--name-only", "--diff-filter=ACMR"], { encoding: "utf8", timeout: 10000 });
+    return out.split(/\r?\n/).filter(Boolean).map((p) => resolve(repoRoot, p));
   } catch {
     return [];
   }
@@ -255,9 +268,10 @@ for (const file of files) {
     if (seen.has(pkg + "@" + file)) continue;
     seen.add(pkg + "@" + file);
 
-    const installed = cache.has(pkg) ? cache.get(pkg) : (() => {
+    const cacheKey = `${dirname(file)}\0${pkg}`;
+    const installed = cache.has(cacheKey) ? cache.get(cacheKey) : (() => {
       const r = isInstalled(pkg, file);
-      cache.set(pkg, r);
+      cache.set(cacheKey, r);
       return r;
     })();
 

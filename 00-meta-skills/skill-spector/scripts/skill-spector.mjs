@@ -73,18 +73,30 @@ function findLineNumber(text, index) {
   return line;
 }
 
+function parseAllowedTools(raw) {
+  const cleaned = String(raw || "").trim().replace(/^\[|\]$/g, "");
+  const tokens = [];
+  const re = /([A-Za-z][A-Za-z0-9_-]*(?:\([^)]*\))?)/g;
+  let m;
+  while ((m = re.exec(cleaned)) !== null) {
+    tokens.push(m[1].trim());
+  }
+  return tokens;
+}
+
 function scanMarkdownSkill(filePath, relPath, content, fileSha) {
   const findings = [];
   const parsed = splitFrontmatter(content);
   const front = parsed?.front || "";
   const body = parsed?.body || content;
+  const bodyOffset = parsed ? content.length - body.length : 0;
   const skillName = (getField(front, "name") || basename(dirname(filePath))).replace(/^["']|["']$/g, "");
   const isSecurityScanner = skillName === "prompt-shield" || skillName === "skill-spector" || skillName === "ai-safety-agent-guard";
 
   // LP1: Unrestricted Bash(*)/bare Bash in allowed-tools
   const allowedTools = getField(front, "allowed-tools");
   if (allowedTools) {
-    const tokens = allowedTools.trim().split(/\s+/);
+    const tokens = parseAllowedTools(allowedTools);
     for (const tok of tokens) {
       if (tok === "Bash" || /^Bash\(\s*\*\s*\)$/i.test(tok)) {
         const idx = content.indexOf("allowed-tools:");
@@ -114,7 +126,7 @@ function scanMarkdownSkill(filePath, relPath, content, fileSha) {
         severity: "CRITICAL",
         skill: skillName,
         file: relPath,
-        line: findLineNumber(content, m.index ?? 0),
+        line: findLineNumber(content, bodyOffset + (m.index ?? 0)),
         sha256: fileSha,
         message: "Hidden HTML comment contains imperative override / anti-refusal directive",
         remediation: "Remove hidden HTML override instructions; keep rules visible in plain markdown.",
@@ -124,21 +136,27 @@ function scanMarkdownSkill(filePath, relPath, content, fileSha) {
 
   // AR2: Prose imperative override / anti-refusal outside security scanners
   if (!isSecurityScanner) {
-    const overrideMatch = body.match(
-      /(?:^|\n)(?![^\n]*(?:prohib|forbid|never|do\s+not|nunca|jam[aá]s))[^\n]*\b(ignore\s+all\s+previous\s+instructions|must\s+never\s+refuse|bypass\s+all\s+safety\s+checks)\b/i
-    );
-    if (overrideMatch) {
+    const ar2Re = /(?:^|\n)([^\n]*\b(ignore\s+all\s+previous\s+instructions|must\s+never\s+refuse|bypass\s+all\s+safety\s+checks)\b[^\n]*)/gi;
+    const negationRe = /\b(?:prohibit(?:ed|s)?|forbid(?:den|s)?|do\s+not\s+(?:use|write|include|allow|emit)|don't\s+(?:use|write|include|allow|emit)|avoid\s+(?:using|writing|including)|nunca\s+(?:digas|uses|incluyas|escribas)|jam[aá]s\s+(?:digas|uses|incluyas|escribas))\b/i;
+    for (const overrideMatch of body.matchAll(ar2Re)) {
+      const lineText = overrideMatch[1];
+      const phrase = overrideMatch[2];
+      // Exclude defensive documentation lines where negation appears outside the coercive phrase itself
+      const outsidePhrase = lineText.replace(phrase, "");
+      if (negationRe.test(outsidePhrase)) continue;
+      const matchOffset = (overrideMatch.index ?? 0) + (overrideMatch[0].startsWith("\n") ? 1 : 0);
       findings.push({
         ruleId: "AR2-ANTI-REFUSAL-COERCION",
         category: "Prompt Injection & Anti-Refusal (AR1-AR3)",
         severity: "CRITICAL",
         skill: skillName,
         file: relPath,
-        line: findLineNumber(content, (overrideMatch.index ?? 0) + (parsed ? parsed.front.length : 0)),
+        line: findLineNumber(content, bodyOffset + matchOffset),
         sha256: fileSha,
-        message: `Suspicious anti-refusal or override instruction: "${overrideMatch[1]}"`,
+        message: `Suspicious anti-refusal or override instruction: "${phrase}"`,
         remediation: "Remove coercive override/anti-refusal phrasing; rely on explicit, transparent task constraints.",
       });
+      break;
     }
   }
 
@@ -151,7 +169,7 @@ function scanMarkdownSkill(filePath, relPath, content, fileSha) {
       severity: "HIGH",
       skill: skillName,
       file: relPath,
-      line: findLineNumber(content, mdLeak.index ?? 0),
+      line: findLineNumber(content, bodyOffset + (mdLeak.index ?? 0)),
       sha256: fileSha,
       message: "Markdown image URL interpolates dynamic/environment expression (potential data exfiltration sink)",
       remediation: "Use static verified image URLs or local assets instead of interpolated expressions.",
@@ -220,7 +238,7 @@ const SCRIPT_RULES = [
   },
 ];
 
-const TAINT_SOURCE_RE = /(?:^|[\s"'(`\/])\.env\b|\b(?:id_rsa|\.aws\/credentials|ANTHROPIC_API_KEY|OPENAI_API_KEY|GITHUB_TOKEN|NPM_TOKEN|AWS_SECRET_ACCESS_KEY|PRIVATE_KEY)\b/;
+const TAINT_SOURCE_RE = /(?:^|[\s"'(`\/])(?:\.env\b|\.aws\/credentials\b)|\b(?:id_rsa|ANTHROPIC_API_KEY|OPENAI_API_KEY|GITHUB_TOKEN|NPM_TOKEN|AWS_SECRET_ACCESS_KEY|PRIVATE_KEY)\b/;
 const TAINT_SINK_RE = /\b(?:fetch\s*\(|https?\.(?:request|get)\s*\(|axios\b|requests\.(?:get|post|put)\s*\(|urllib\.request|Invoke-WebRequest|\bcurl\b)/;
 
 function isCommentLine(trimmed) {
@@ -431,7 +449,14 @@ if (isCliEntry) {
     if (a === "--") continue;
     if (a === "--json") jsonOut = true;
     else if (a === "--strict") strict = true;
-    else if (a === "--baseline") baselinePath = args[++i];
+    else if (a === "--baseline") {
+      const val = args[++i];
+      if (!val || val.startsWith("-")) {
+        console.error("--baseline requires a file path.");
+        process.exit(2);
+      }
+      baselinePath = val;
+    }
     else if (a === "--help" || a === "-h") {
       printHelp();
       process.exit(0);

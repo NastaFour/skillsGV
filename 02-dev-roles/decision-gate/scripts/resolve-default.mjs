@@ -30,7 +30,7 @@
  * CLI:
  *   node resolve-default.mjs --topic "<text>" --options '<json>'
  *     --options format: [{"name":"A","risk":"bajo","reversibilidad":"alta","stakeholder_impact":"solo dev team","tags":["auth"]}, ...]
- *     --engram-path <path>     Optional. Default: C:\Users\j1347\bin\engram.exe (Windows) or "engram" (POSIX)
+ *     --engram-path <path>     Optional. Default: %USERPROFILE%\bin\engram.exe (Windows) or "engram" (POSIX)
  *
  * Output (stdout, JSON):
  *   { "default": "<name|null>", "default_source": "<src>", "conflict_with": "<id|null>" }
@@ -51,10 +51,19 @@ let topic = null;
 let optionsJson = null;
 let engramPath = null;
 for (let i = 0; i < args.length; i++) {
-  if (args[i] === "--topic") topic = args[++i];
-  else if (args[i] === "--options") optionsJson = args[++i];
-  else if (args[i] === "--engram-path") engramPath = args[++i];
-  else if (args[i] === "--help" || args[i] === "-h") {
+  if (args[i] === "--topic") {
+    const val = args[++i];
+    if (!val) { console.error("--topic requires a value"); process.exit(2); }
+    topic = val;
+  } else if (args[i] === "--options") {
+    const val = args[++i];
+    if (!val) { console.error("--options requires a JSON array"); process.exit(2); }
+    optionsJson = val;
+  } else if (args[i] === "--engram-path") {
+    const val = args[++i];
+    if (!val) { console.error("--engram-path requires a path"); process.exit(2); }
+    engramPath = val;
+  } else if (args[i] === "--help" || args[i] === "-h") {
     console.log("Usage: resolve-default.mjs --topic \"<text>\" --options '<json>' [--engram-path <path>]");
     process.exit(0);
   }
@@ -94,8 +103,7 @@ function emit(obj, code = 0) {
 }
 
 async function engramSearch(query) {
-  const cmd = `"${ENGRAM}" search "${query.replace(/"/g, "")}"`;
-  const raw = await runScriptGuarded(cmd, { timeoutMs: 10000 });
+  const raw = await runScriptGuarded(ENGRAM, ["search", String(query)], { timeoutMs: 10000 });
   if (raw.timedOut) return { ok: false, reason: "timeout" };
   if (raw.code !== 0) return { ok: false, reason: `exit:${raw.code}` };
   return { ok: true, stdout: raw.stdout };

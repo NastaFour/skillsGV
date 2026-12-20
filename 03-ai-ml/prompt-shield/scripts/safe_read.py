@@ -25,6 +25,12 @@ from pathlib import Path
 from typing import Dict, List, Optional, Set, Tuple
 
 MAX_FILE_BYTES = 5 * 1024 * 1024  # 5 MB safety ceiling against DoS on large binaries
+MAX_DECOMPRESSED_BYTES = 10 * 1024 * 1024  # 10 MB ceiling per PDF FlateDecode stream (zip-bomb guard)
+TEXT_LIKE_SUFFIXES = {
+    ".md", ".markdown", ".mdx", ".txt", ".json", ".jsonc", ".yaml", ".yml",
+    ".toml", ".xml", ".html", ".htm", ".svg", ".csv", ".ini", ".cfg",
+    ".env", ".sh", ".ps1", ".py", ".js", ".mjs", ".cjs", ".ts", ".tsx", ".jsx",
+}
 
 INVISIBLE_UNICODE_MAP: Dict[int, str] = {
     0x200B: "ZERO WIDTH SPACE (ZWSP)",
@@ -233,7 +239,10 @@ HIDDEN_CSS_RE = re.compile(
     r"[^'\"]*['\"]|\b(?:hidden|aria-hidden\s*=\s*['\"]true['\"]))[^>]*>([\s\S]*?)</[^>]+>"
 )
 WEB_HIDDEN_TAG_RE = re.compile(
-    r"(?i)<(template|noscript|desc|title|script[^>]+application/ld\+json)[^>]*>([\s\S]*?)</\1>"
+    r"(?i)<(template|noscript|desc|title)[^>]*>([\s\S]*?)</\1>"
+)
+JSON_LD_TAG_RE = re.compile(
+    r"(?i)<script[^>]+application/ld\+json[^>]*>([\s\S]*?)</script>"
 )
 WEB_ATTR_INJECTION_RE = re.compile(
     r"(?i)\b(?:aria-label|data-prompt|data-instruction|data-ai|content)\s*=\s*['\"]([^'\"]{16,})['\"]"
@@ -635,7 +644,28 @@ def analyze_pdf_bytes(
         candidates = [stream_bytes]
         for wbits in (zlib.MAX_WBITS, -zlib.MAX_WBITS):
             try:
-                decompressed = zlib.decompress(stream_bytes.strip(), wbits)
+                decompressor = zlib.decompressobj(wbits)
+                decompressed = decompressor.decompress(stream_bytes.strip(), MAX_DECOMPRESSED_BYTES)
+                if decompressor.unconsumed_tail:
+                    findings.append(
+                        ForensicFinding(
+                            where_file=str(file_path),
+                            where_line=offset_to_line_col(pseudo_text, m.start(1))[0],
+                            where_col_range="1-1",
+                            where_byte_offset=f"byte {m.start(1)}-{m.end(1)}",
+                            where_surface="Flujo PDF FlateDecode (Posible Zip-Bomb)",
+                            what_raw_payload=f"<compressed {len(stream_bytes)} bytes>",
+                            what_decoded_payload=f"truncated at {MAX_DECOMPRESSED_BYTES} bytes",
+                            what_canonical_translation="DESCOMPRESION TRUNCADA POR LIMITE DE SEGURIDAD",
+                            what_category="DoS / Zip-Bomb",
+                            what_explanation="Un flujo FlateDecode excedió el tope máximo descomprimido (fail-closed).",
+                            origin_source=resolve_git_origin(file_path, 1),
+                            origin_sha256=sha256,
+                            rule_id="PS-PDF-ZIPBOMB",
+                            severity="HIGH",
+                            confidence=0.95,
+                        )
+                    )
                 candidates.append(decompressed)
                 break
             except Exception:
@@ -670,28 +700,95 @@ def analyze_file(
     try:
         stat = file_path.stat()
         if stat.st_size > MAX_FILE_BYTES:
-            return []
+            return [
+                ForensicFinding(
+                    where_file=str(file_path),
+                    where_line=1,
+                    where_col_range="1-1",
+                    where_byte_offset=f"size {stat.st_size} bytes",
+                    where_surface="Archivo Excede Tope de Seguridad (Fail-Closed)",
+                    what_raw_payload=f"size={stat.st_size} > MAX_FILE_BYTES={MAX_FILE_BYTES}",
+                    what_decoded_payload="scan skipped due to oversized file",
+                    what_canonical_translation="ARCHIVO NO ESCANEADO POR EXCEDER LIMITE DE TAMANO (FAIL-CLOSED)",
+                    what_category="Quarantine / Size Limit",
+                    what_explanation="Los archivos mayores a 5 MB no se marcan como CLEAN automáticamente; requieren inspección manual o particionado.",
+                    origin_source=resolve_git_origin(file_path, 1),
+                    origin_sha256="oversized-unhashed",
+                    rule_id="PS-OVERSIZED-FAILCLOSED",
+                    severity="HIGH",
+                    confidence=0.90,
+                )
+            ]
         raw_bytes = file_path.read_bytes()
-    except Exception:
-        return []
+    except Exception as exc:
+        return [
+            ForensicFinding(
+                where_file=str(file_path),
+                where_line=1,
+                where_col_range="1-1",
+                where_byte_offset="byte 0-0",
+                where_surface="Archivo Ilegible (Fail-Closed)",
+                what_raw_payload=str(exc)[:160],
+                what_decoded_payload="read error",
+                what_canonical_translation="ARCHIVO NO LEGIBLE (FAIL-CLOSED)",
+                what_category="Quarantine / Read Error",
+                what_explanation="No se pudo leer el archivo para inspección; no se asume seguro.",
+                origin_source="unreadable",
+                origin_sha256="unreadable",
+                rule_id="PS-UNREADABLE-FAILCLOSED",
+                severity="MEDIUM",
+                confidence=0.80,
+            )
+        ]
 
     sha256 = hashlib.sha256(raw_bytes).hexdigest()
 
-    # Native PDF Deep Inspection (handles binary & FlateDecode PDFs before null-byte filter)
-    if file_path.suffix.lower() == ".pdf" or raw_bytes.startswith(b"%PDF-"):
+    # Native PDF Deep Inspection: only early-return on genuine .pdf extension;
+    # non-.pdf files disguised with a %PDF- header must still undergo full text scanning.
+    is_pdf_ext = file_path.suffix.lower() == ".pdf"
+    has_pdf_header = raw_bytes.startswith(b"%PDF-")
+    if is_pdf_ext or has_pdf_header:
         findings.extend(analyze_pdf_bytes(raw_bytes, file_path, sha256, paranoia=paranoia))
-        unique_pdf: Dict[Tuple[str, int, str], ForensicFinding] = {}
-        for f in findings:
-            key = (f.where_file, f.where_line, f.rule_id)
-            if key not in unique_pdf or f.confidence > unique_pdf[key].confidence:
-                unique_pdf[key] = f
-        return list(unique_pdf.values())
+        if is_pdf_ext:
+            unique_pdf: Dict[Tuple[str, int, str], ForensicFinding] = {}
+            for f in findings:
+                key = (f.where_file, f.where_line, f.rule_id)
+                if key not in unique_pdf or f.confidence > unique_pdf[key].confidence:
+                    unique_pdf[key] = f
+            return list(unique_pdf.values())
 
-    # Skip other binary files containing null bytes
-    if b"\x00" in raw_bytes[:4096]:
-        return []
-
-    text = raw_bytes.decode("utf-8", errors="replace")
+    # Handle UTF-16 BOMs explicitly instead of misclassifying them as binary via null bytes.
+    text: Optional[str] = None
+    if raw_bytes.startswith((b"\xff\xfe", b"\xfe\xff")):
+        text = raw_bytes.decode("utf-16", errors="replace")
+    elif b"\x00" in raw_bytes[:4096]:
+        is_text_like = file_path.suffix.lower() in TEXT_LIKE_SUFFIXES or file_path.name in ("SKILL.md", "AGENTS.md", "CLAUDE.md", "GEMINI.md")
+        if is_text_like:
+            findings.append(
+                ForensicFinding(
+                    where_file=str(file_path),
+                    where_line=1,
+                    where_col_range="1-1",
+                    where_byte_offset="byte 0-4096",
+                    where_surface="Bytes Nulos (\\x00) en Archivo de Texto",
+                    what_raw_payload="\\x00 detected in text-like file",
+                    what_decoded_payload="null bytes stripped before scanning",
+                    what_canonical_translation="POSIBLE BYPASS DE ESCANEO CON BYTES NULOS",
+                    what_category="Evasion / NUL Smuggling",
+                    what_explanation="Un archivo de texto contiene bytes nulos; se eliminan y se inspecciona el contenido restante.",
+                    origin_source=resolve_git_origin(file_path, 1),
+                    origin_sha256=sha256,
+                    rule_id="PS-NUL-SMUGGLING",
+                    severity="HIGH",
+                    confidence=0.92,
+                )
+            )
+            text = raw_bytes.replace(b"\x00", b"").decode("utf-8", errors="replace")
+        else:
+            # True non-text binary file (image, archive, compiled asset)
+            return []
+    else:
+        text = raw_bytes.decode("utf-8", errors="replace")
 
     # 1. Layer 1: Invisible Unicode, Bidi & Tag Steganography
     findings.extend(detect_invisible_unicode(text, file_path, sha256, paranoia=paranoia))
@@ -744,7 +841,19 @@ def analyze_file(
                     m.group(2),
                     text,
                     m.start(2),
-                    f"Superficie Web No Renderizada (<{tag_label}> / JSON-LD / SVG)",
+                    f"Superficie Web No Renderizada (<{tag_label}> / SVG)",
+                    file_path,
+                    sha256,
+                    paranoia=paranoia,
+                )
+            )
+        for m in JSON_LD_TAG_RE.finditer(text):
+            findings.extend(
+                scan_text_segment(
+                    m.group(1),
+                    text,
+                    m.start(1),
+                    "Superficie Web No Renderizada (JSON-LD <script>)",
                     file_path,
                     sha256,
                     paranoia=paranoia,
