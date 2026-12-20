@@ -332,6 +332,7 @@ export async function probeLiveBackend(liveUrl) {
   try {
     const preflight = await fetch(liveUrl, {
       method: "OPTIONS",
+      signal: AbortSignal.timeout(10_000),
       headers: {
         Origin: "https://evil.example.com",
         "Access-Control-Request-Method": "POST",
@@ -347,7 +348,7 @@ export async function probeLiveBackend(liveUrl) {
       });
     }
 
-    const getRes = await fetch(liveUrl, { method: "GET" });
+    const getRes = await fetch(liveUrl, { method: "GET", signal: AbortSignal.timeout(10_000) });
     if (getRes.status >= 500) {
       issues.push({
         severity: "error",

@@ -42,8 +42,8 @@ for (const file of srcFiles) {
   const content = readFileUtf8(file);
   const relFile = relative(process.cwd(), file);
 
-  // Skip the notification service itself + provider files
-  if (/notification\.service|notification\.ts|providers?\//i.test(file)) continue;
+  // Skip the notification service itself + provider files (cross-platform separator)
+  if (/notification\.service|notification\.ts|providers?[\\/]/i.test(file)) continue;
 
   for (const pattern of directCallPatterns) {
     pattern.regex.lastIndex = 0;

@@ -84,8 +84,17 @@ function parseArgs(argv) {
     else if (a === "--change") opts.change = argv[++i];
     else if (a === "--unit") opts.unit = argv[++i];
     else if (a === "--evidence") opts.evidence = argv[++i];
-    else if (a === "--wait") opts.waitMs = Number(argv[++i]);
-    else if (a === "--stale-timeout") opts.staleMs = Number(argv[++i]);
+    else if (a === "--wait") {
+      const val = argv[++i];
+      const n = Number(val);
+      if (val === undefined || Number.isNaN(n) || n < 0) throw new JournalError(2, `--wait requires a non-negative number (got "${val}")`);
+      opts.waitMs = n;
+    } else if (a === "--stale-timeout") {
+      const val = argv[++i];
+      const n = Number(val);
+      if (val === undefined || Number.isNaN(n) || n <= 0) throw new JournalError(2, `--stale-timeout requires a positive number (got "${val}")`);
+      opts.staleMs = n;
+    }
     else if (a === "--json") opts.json = true;
     else if (a === "--help" || a === "-h") opts.help = true;
     else opts._.push(a);
@@ -230,23 +239,25 @@ function recoverOrphanLock(paths, staleMs) {
 }
 
 function acquireLock(paths, { waitMs = 0, staleMs = DEFAULT_STALE_MS } = {}) {
-  const deadline = Date.now() + Math.max(0, waitMs);
+  const safeWait = Number.isFinite(waitMs) && waitMs > 0 ? waitMs : 0;
+  const deadline = Date.now() + safeWait;
   for (;;) {
     try {
       // Exclusive creation ("wx"): the second concurrent writer gets EEXIST.
+      const token = randomUUID();
       const fd = openSync(paths.lockPath, "wx");
       try {
-        writeSync(fd, JSON.stringify({ pid: process.pid, ts: nowIso(), host: hostname(), token: randomUUID() }));
+        writeSync(fd, JSON.stringify({ pid: process.pid, ts: nowIso(), host: hostname(), token }));
         fsyncSync(fd);
       } finally {
         closeSync(fd);
       }
-      return;
+      return token;
     } catch (err) {
       if (err.code !== "EEXIST") throw err;
       if (isStaleLock(paths.lockPath, staleMs)) {
-        recoverOrphanLock(paths, staleMs);
-        continue;
+        const recovered = recoverOrphanLock(paths, staleMs);
+        if (recovered) continue;
       }
       if (Date.now() >= deadline) {
         throw new JournalError(3, `journal is locked by another writer: ${paths.lockPath} (use --wait <ms>)`);
@@ -256,8 +267,12 @@ function acquireLock(paths, { waitMs = 0, staleMs = DEFAULT_STALE_MS } = {}) {
   }
 }
 
-function releaseLock(paths) {
+function releaseLock(paths, ownerToken = null) {
   try {
+    if (ownerToken) {
+      const current = readLockToken(paths.lockPath);
+      if (current && current !== ownerToken) return; // never delete another writer's live lock
+    }
     unlinkSync(paths.lockPath);
   } catch {
     /* lock already gone */
@@ -371,8 +386,18 @@ const stableStringify = (value) => {
  *   repair=false reports issues without writing anything (used by `verify`)
  */
 export function openJournal(paths, opts = {}, { repair = true } = {}) {
-  mkdirSync(paths.dir, { recursive: true });
-  acquireLock(paths, opts);
+  let lockToken = null;
+  if (repair) {
+    mkdirSync(paths.dir, { recursive: true });
+    lockToken = acquireLock(paths, opts);
+  } else if (!existsSync(paths.dir)) {
+    return {
+      state: emptyState(opts.change),
+      issues: [{ code: "journal-dir-missing", detail: `journal directory absent: ${paths.dir}` }],
+      release: () => {},
+      record: () => { throw new JournalError(2, "cannot record on read-only verify handle"); },
+    };
+  }
   try {
     const { events, committedBytes, fragment, lastHash } = readCommittedEvents(paths.eventsPath);
     const prevHashRef = { hash: lastHash };
@@ -427,7 +452,7 @@ export function openJournal(paths, opts = {}, { repair = true } = {}) {
     return {
       state,
       issues,
-      release: () => releaseLock(paths),
+      release: () => (lockToken ? releaseLock(paths, lockToken) : undefined),
       /** Idempotent register: completed -> no-op; interrupted-retry -> legal retry. */
       record: (unitId, status = "completed", evidence = null) => {
         const existing = state.units[unitId];
@@ -444,7 +469,7 @@ export function openJournal(paths, opts = {}, { repair = true } = {}) {
       },
     };
   } catch (err) {
-    releaseLock(paths);
+    if (lockToken) releaseLock(paths, lockToken);
     throw err;
   }
 }
@@ -472,7 +497,16 @@ export function renderReport(state) {
 // --- CLI -------------------------------------------------------------------
 function parseEvidence(spec) {
   if (!spec) return null;
-  const text = spec.startsWith("@") ? readFileSync(spec.slice(1), "utf8") : spec;
+  let text;
+  if (spec.startsWith("@")) {
+    try {
+      text = readFileSync(spec.slice(1), "utf8");
+    } catch (err) {
+      throw new JournalError(2, `cannot read --evidence file: ${err.message}`);
+    }
+  } else {
+    text = spec;
+  }
   try {
     const value = JSON.parse(text);
     if (typeof value !== "object" || value === null || Array.isArray(value)) {
@@ -499,11 +533,13 @@ function runCli() {
   if (!opts.change) throw new JournalError(2, "--change <name> is required");
   if (command === "record" && !opts.unit) throw new JournalError(2, "--unit <id> is required");
 
+  // Validate --evidence BEFORE openJournal so a bad/missing file never triggers repair side effects.
+  const evidence = command === "record" ? parseEvidence(opts.evidence) : null;
   const paths = resolvePaths(opts);
   const handle = openJournal(paths, opts, { repair: command !== "verify" });
   try {
     if (command === "record") {
-      const result = handle.record(opts.unit, "completed", parseEvidence(opts.evidence));
+      const result = handle.record(opts.unit, "completed", evidence);
       console.log(JSON.stringify({ ok: true, command, unitId: opts.unit, ...result, lastSeq: handle.state.lastSeq }));
     } else if (command === "status") {
       if (opts.json) {

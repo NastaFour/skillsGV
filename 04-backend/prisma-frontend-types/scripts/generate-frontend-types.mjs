@@ -71,11 +71,11 @@ while ((modelMatch = modelRegex.exec(schema)) !== null) {
   for (const line of body.split("\n")) {
     const trimmed = line.trim();
     if (!trimmed || trimmed.startsWith("//") || trimmed.startsWith("@@")) continue;
-    // Match: fieldName Type? @...
-    const fieldMatch = trimmed.match(/^(\w+)\s+(\w+)(\?)?\s*(?:@.*)?$/);
+    // Match: fieldName Type[]? @... (with optional trailing // comment)
+    const fieldMatch = trimmed.match(/^(\w+)\s+(\w+)(\[\])?(\?)?\s*(?:@[^/]*?)?(?:\/\/.*)?$/);
     if (fieldMatch) {
-      const [, name, type, optional] = fieldMatch;
-      fields.push({ name, type, optional: Boolean(optional) });
+      const [, name, type, isArray, optional] = fieldMatch;
+      fields.push({ name, type, isArray: Boolean(isArray), optional: Boolean(optional) });
     }
   }
   models.set(modelName, fields);
@@ -114,9 +114,7 @@ for (const [modelName, fields] of models) {
   for (const field of fields) {
     // Skip soft-delete and internal fields
     if (field.name === "deletedAt" || field.name.startsWith("_")) continue;
-    // Skip relation backref fields (fields without scalar type and not in enums/models as scalar)
-    const isRelation = !field.type.match(/^(String|Int|BigInt|Boolean|Float|Decimal|DateTime|Json|Bytes)$/) && (models.has(field.type) || enums.has(field.type));
-    const tsType = mapType(field.type);
+    const tsType = `${mapType(field.type)}${field.isArray ? "[]" : ""}`;
     const optionalMark = field.optional ? "?" : "";
     output += `  ${field.name}${optionalMark}: ${tsType};\n`;
   }

@@ -33,10 +33,18 @@ const allow = [];
 const args = process.argv.slice(2);
 for (let i = 0; i < args.length; i++) {
   const a = args[i];
-  if (a === "--repo") repo = resolve(args[++i]);
-  else if (a === "--paths") allow.push(...args[++i].split(",").map((s) => s.trim()).filter(Boolean));
-  else if (a === "--paths-file") {
-    const file = resolve(args[++i]);
+  if (a === "--repo") {
+    const val = args[++i];
+    if (!val || val.startsWith("-")) { console.error("--repo requires a path"); process.exit(2); }
+    repo = resolve(val);
+  } else if (a === "--paths") {
+    const val = args[++i];
+    if (!val) { console.error("--paths requires a comma-separated list"); process.exit(2); }
+    allow.push(...val.split(",").map((s) => s.trim()).filter(Boolean));
+  } else if (a === "--paths-file") {
+    const val = args[++i];
+    if (!val || val.startsWith("-")) { console.error("--paths-file requires a file path"); process.exit(2); }
+    const file = resolve(val);
     allow.push(
       ...readFileSync(file, "utf8")
         .split(/\r?\n/)

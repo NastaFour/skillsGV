@@ -152,11 +152,18 @@ function classValueSegments(lines, openerIndex) {
   return segments;
 }
 
-function multilineTagWindow(lines, openerIndex) {  const window = [];
+function multilineTagWindow(lines, openerIndex) {
+  const window = [];
+  // Scan backward to the opening `<tag` so attributes placed BEFORE `className=` are also inspected.
+  for (let b = openerIndex - 1; b >= 0 && openerIndex - b < MULTILINE_WINDOW_MAX_LINES; b--) {
+    window.push(lines[b]);
+    if (/^\s*<[A-Za-z]/.test(lines[b]) || /<[A-Za-z][^>]*$/.test(lines[b])) break;
+    if (/>/.test(lines[b]) && !/=>/.test(lines[b])) break;
+  }
   let quote = null;
   let depth = 0;
   let escaped = false;
-  for (let i = openerIndex; i < lines.length && window.length < MULTILINE_WINDOW_MAX_LINES; i++) {
+  for (let i = openerIndex; i < lines.length && i - openerIndex < MULTILINE_WINDOW_MAX_LINES; i++) {
     let text = lines[i];
     let closed = false;
     for (let j = 0; j < text.length; j++) {

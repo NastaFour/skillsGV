@@ -372,39 +372,42 @@ function profileEditsFor(opts, profiles, resolved) {
     profiles.current = opts.profile;
     edits.changed = true;
   }
+  const savingNewProfile = Boolean(opts.saveProfile && opts.saveProfile !== profiles.current);
   const cur = profiles.profiles[profiles.current];
-  if (opts.all || opts.strong) {
-    if (cur.strong !== resolved.strong || cur["sdd-strong"] !== resolved.strong) {
-      cur.strong = resolved.strong;
-      cur["sdd-strong"] = resolved.strong;
-      edits.changed = true;
-    }
-  }
-  if (opts.all || opts.mid) {
-    if (cur.mid !== resolved.mid || cur["sdd-mid"] !== resolved.mid) {
-      cur.mid = resolved.mid;
-      cur["sdd-mid"] = resolved.mid;
-      edits.changed = true;
-    }
-  }
-  if (opts.all || opts.cheap || opts.flash) {
-    if (cur.cheap !== resolved.cheap || cur["sdd-cheap"] !== resolved.cheap || cur.flash !== resolved.flash) {
-      cur.cheap = resolved.cheap;
-      cur["sdd-cheap"] = resolved.cheap;
-      cur.flash = resolved.flash;
-      edits.changed = true;
-    }
-  }
-  if (opts.frontend || Object.keys(opts.agentOverrides || {}).length > 0) {
-    if (opts.frontend && cur.frontend !== opts.frontend) {
-      cur.frontend = opts.frontend;
-      edits.changed = true;
-    }
-    if (!cur.overrides || typeof cur.overrides !== "object") cur.overrides = {};
-    for (const [k, v] of Object.entries(resolved.overrides || {})) {
-      if (cur.overrides[k] !== v) {
-        cur.overrides[k] = v;
+  if (!savingNewProfile) {
+    if (opts.all || opts.strong) {
+      if (cur.strong !== resolved.strong || cur["sdd-strong"] !== resolved.strong) {
+        cur.strong = resolved.strong;
+        cur["sdd-strong"] = resolved.strong;
         edits.changed = true;
+      }
+    }
+    if (opts.all || opts.mid) {
+      if (cur.mid !== resolved.mid || cur["sdd-mid"] !== resolved.mid) {
+        cur.mid = resolved.mid;
+        cur["sdd-mid"] = resolved.mid;
+        edits.changed = true;
+      }
+    }
+    if (opts.all || opts.cheap || opts.flash) {
+      if (cur.cheap !== resolved.cheap || cur["sdd-cheap"] !== resolved.cheap || cur.flash !== resolved.flash) {
+        cur.cheap = resolved.cheap;
+        cur["sdd-cheap"] = resolved.cheap;
+        cur.flash = resolved.flash;
+        edits.changed = true;
+      }
+    }
+    if (opts.frontend || Object.keys(opts.agentOverrides || {}).length > 0) {
+      if (opts.frontend && cur.frontend !== opts.frontend) {
+        cur.frontend = opts.frontend;
+        edits.changed = true;
+      }
+      if (!cur.overrides || typeof cur.overrides !== "object") cur.overrides = {};
+      for (const [k, v] of Object.entries(resolved.overrides || {})) {
+        if (cur.overrides[k] !== v) {
+          cur.overrides[k] = v;
+          edits.changed = true;
+        }
       }
     }
   }

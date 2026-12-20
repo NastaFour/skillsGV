@@ -30,7 +30,7 @@ function runNode(scriptRel, args = [], cwd = REPO_ROOT) {
 }
 
 function walkSkillScripts(dir, out = []) {
-  const IGNORE = new Set(["node_modules", ".git", "dist", "Anti rats", "gentle-ai-dsh", "test", "odd"]);
+  const IGNORE = new Set(["node_modules", ".git", "dist", "gentle-ai-dsh", "test", "odd"]);
   for (const e of readdirSync(dir, { withFileTypes: true })) {
     if (IGNORE.has(e.name) || e.name.startsWith(".")) continue;
     const full = join(dir, e.name);

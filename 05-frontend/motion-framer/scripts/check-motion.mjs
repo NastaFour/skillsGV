@@ -26,8 +26,8 @@ for (const srcDir of srcDirs) {
     const content = readFileUtf8(file);
     const relFile = relative(process.cwd(), file);
 
-    // Check if file uses framer-motion
-    const usesMotion = /from\s+["']framer-motion["']|from\s+["']motion["']/.test(content);
+    // Check if file uses framer-motion or motion/react
+    const usesMotion = /from\s+["'](?:framer-motion|motion(?:\/react)?)["']/.test(content);
 
     if (usesMotion) {
       // Check for prefers-reduced-motion usage

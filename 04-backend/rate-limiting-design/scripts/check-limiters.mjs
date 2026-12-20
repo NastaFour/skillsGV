@@ -36,18 +36,19 @@ for (const file of routeFiles) {
   const content = readFileUtf8(file);
   const relFile = relative(process.cwd(), file);
 
-  // Find route path declarations
-  const routePaths = [...content.matchAll(/router\.(get|post|put|patch|delete)\s*\(\s*['"`]([^'"`]+)['"`]/g)]
-    .map((m) => m[2]);
-
-  // Find limiter middleware usage
-  const limiterUsages = [...content.matchAll(/(\w*[Ll]imiter\w*)\s*[,)]/g)]
-    .map((m) => m[1])
-    .filter((n) => n && !["rateLimit", "limiter"].includes(n));
-
-  for (const limiter of limiterUsages) {
-    if (!limiterMap.has(limiter)) limiterMap.set(limiter, []);
-    limiterMap.get(limiter).push({ file: relFile, paths: routePaths });
+  // Associate each limiter ONLY with the route path(s) on the same router.<verb>(path, ...) call
+  const callRe = /router\.(?:get|post|put|patch|delete)\s*\(\s*['"`]([^'"`]+)['"`]([^;\n]*)/g;
+  let cm;
+  while ((cm = callRe.exec(content)) !== null) {
+    const routePath = cm[1];
+    const callArgs = cm[2] || "";
+    const matchedLimiters = [...callArgs.matchAll(/(\w*[Ll]imiter\w*)\s*[,)]/g)]
+      .map((m) => m[1])
+      .filter((n) => n && !["rateLimit", "limiter"].includes(n));
+    for (const limiter of matchedLimiters) {
+      if (!limiterMap.has(limiter)) limiterMap.set(limiter, []);
+      limiterMap.get(limiter).push({ file: relFile, paths: [routePath] });
+    }
   }
 }
 

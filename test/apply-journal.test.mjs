@@ -14,12 +14,12 @@
  * restore. The recoverer must fail closed with exit 3 (contention) and leave
  * exactly one logical owner, never proceed with two writers.
  *
- * Run: node --test 00-meta-skills/sdd-apply/scripts/apply-journal.test.mjs
+ * Run: node --test test/apply-journal.test.mjs
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
-import { restoreDisplacedLock } from "./apply-journal.mjs";
+import { restoreDisplacedLock } from "../00-meta-skills/sdd-apply/scripts/apply-journal.mjs";
 import {
   existsSync,
   mkdirSync,
@@ -33,7 +33,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const __dirname = fileURLToPath(new URL(".", import.meta.url));
-const SCRIPT = join(__dirname, "apply-journal.mjs");
+const SCRIPT = join(__dirname, "..", "00-meta-skills", "sdd-apply", "scripts", "apply-journal.mjs");
 
 let seq = 0;
 function makeScratch() {

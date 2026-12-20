@@ -56,6 +56,7 @@ for (const file of srcFiles) {
   for (let i = 0; i < lines.length; i++) {
     const line = lines[i];
     // Simple state tracking for strings and comments
+    const depthBeforeLine = depth;
     for (let j = 0; j < line.length; j++) {
       const ch = line[j];
       const next = line[j + 1];
@@ -75,20 +76,14 @@ for (const file of srcFiles) {
       if (ch === "}" || ch === ")" || ch === "]") depth--;
     }
 
-    // At module level (depth 0 after processing the line)
-    // Check for heavy calls
+    // Check for heavy calls executed at module top-level (depthBeforeLine === 0),
+    // including `export const stripe = loadStripe(...)`, while skipping function/class bodies.
     for (const hc of heavyCalls) {
       hc.regex.lastIndex = 0;
       if (hc.regex.test(line)) {
-        // Check if this line is at module level (not inside a function/block)
-        // Heuristic: if depth <= 1 at end of line and line doesn't start with export function/const/useEffect
         const trimmed = line.trim();
-        const isInsideBlock = /^(export\s+)?(function|const|let|var|async|useEffect|useCallback|useMemo|if|for|while|return|const\s+\w+\s*=)/.test(trimmed) === false && depth > 0;
-        const isExport = /^export\s+(function|const|class)/.test(trimmed);
-
-        // More precise: check if the call is on the right side of an export const or at top level
-        if (depth <= 1 && !isInsideBlock && !isExport) {
-          // It's likely at module level
+        const isDeclOnly = /^(?:export\s+(?:default\s+)?)?(?:async\s+)?(?:function|class)\b/.test(trimmed);
+        if (depthBeforeLine === 0 && !isDeclOnly) {
           issues.push({
             severity: "error",
             check: "module-level-load",
