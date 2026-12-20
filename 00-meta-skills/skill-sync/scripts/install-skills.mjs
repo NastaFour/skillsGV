@@ -488,10 +488,14 @@ function installSkillTracked(srcSkillDir, destSkillsDir, generation, entriesAcc)
     let prevState = "new";
     let prevSha256;
     let prevBackup;
-    if (existsSync(d)) {
-      prevState = "overwritten";
-      prevSha256 = sha256File(d);
-      prevBackup = backupPrevFile(d, generation, entriesAcc.length + 1);
+    if (existsSync(d) || linkExists(d)) {
+      if (isSymlinkPath(d)) {
+        rmSync(d, { force: true });
+      } else {
+        prevState = "overwritten";
+        prevSha256 = sha256File(d);
+        prevBackup = backupPrevFile(d, generation, entriesAcc.length + 1);
+      }
     }
     copyFileSync(f.abs, d);
     entriesAcc.push({
@@ -586,13 +590,14 @@ function commitGeneration(toolIds, mode, entries, nextGen, kernelRecord = null, 
   console.log(`\n🗂️  generation ${mf.generation} recorded in ${MANIFEST_PATH} (${entries.length} files owned)`);
 }
 
-/** All files ever owned, keyed by dest; latest record wins. */
+/** All files ever owned, keyed by normalized dest; latest record wins. */
 function collectOwned(mf) {
   const byDest = new Map();
+  const keyOf = (p) => (isWindows ? String(p).toLowerCase() : String(p));
   for (const gen of mf.previousGenerations || []) {
-    for (const e of gen.entries) byDest.set(e.dest, e);
+    for (const e of gen.entries) byDest.set(keyOf(e.dest), e);
   }
-  for (const e of mf.entries || []) byDest.set(e.dest, e);
+  for (const e of mf.entries || []) byDest.set(keyOf(e.dest), e);
   return [...byDest.values()];
 }
 
@@ -687,9 +692,11 @@ function discoverForeignFiles(ownedDests) {
     const root = target ? agent.projectInstallPath(target) : agent.globalInstallPath(homedir());
     if (existsSync(root)) roots.add(root);
   }
+  const normKey = (p) => (isWindows ? String(p).toLowerCase() : String(p));
+  const ownedKeySet = new Set([...ownedDests].map(normKey));
   for (const root of roots) {
     for (const f of walkFiles(root)) {
-      if (ownedDests.has(f.abs)) continue;
+      if (ownedKeySet.has(normKey(f.abs))) continue;
       foreign.push(f.symlink ? `${f.abs} (symlink)` : f.abs);
     }
   }
@@ -738,8 +745,8 @@ function cmdUninstall() {
   );
   if (kernelUnion.length || hadGitignoreAny) {
     const kStats = removeKernel(LIFECYCLE_ROOT, { files: kernelUnion });
-    const giCreatedAny = [...(mf.previousGenerations || []).map((g) => g.kernel), mf.kernel].some(
-      (k) => k && k.gitignore && k.gitignore.created
+    const giCreatedAny = [...(mf.previousGenerations || []), mf].some(
+      (g) => g && ((g.kernel && g.kernel.gitignore && g.kernel.gitignore.created) || (g.harnessConfig && g.harnessConfig.gitignore && g.harnessConfig.gitignore.created))
     );
     const gi = unguardGitignore(LIFECYCLE_ROOT, { created: giCreatedAny });
     kernelRemoved = kStats.removed;
@@ -866,6 +873,9 @@ function cmdRollback() {
     kernelRestored = kStats.removed;
     console.log(`\n🧠 kernel rollback: ${kStats.restoredBackups} file(s) restored from backup, ${kStats.removed} block(s) cleared; .gitignore: ${gi.status}`);
     if (kStats.retained.length) for (const f of kStats.retained) console.log(`   🔒 retained kernel block: ${f}`);
+  } else if (mf.harnessConfig && mf.harnessConfig.gitignore) {
+    const gi = unguardGitignore(LIFECYCLE_ROOT, mf.harnessConfig.gitignore);
+    console.log(`\n🛡️  harness .gitignore rollback: ${gi.status}`);
   }
   if (mf.harnessConfig) {
     const hRes = rollbackHarnessConfig({ target: LIFECYCLE_ROOT, record: mf.harnessConfig, metaDir: INSTALL_META_DIR });
@@ -903,10 +913,24 @@ function cmdRollback() {
   // Re-guard the .gitignore to the restored generation's entries (judgment-day
   // round 2: round 1 announced this re-guard but never shipped it — the guard was
   // simply removed, reopening the 540-file commit risk).
-  if (prev && prev.kernel && prev.kernel.gitignore && Array.isArray(prev.kernel.gitignore.entries)) {
-    const dirs = prev.kernel.gitignore.entries.filter((e) => !e.startsWith(".skills-install")).map((e) => e.replace(/\/+$/, ""));
-    const re = guardGitignore({ root: LIFECYCLE_ROOT, skillDirs: dirs });
-    console.log(`🛡️  .gitignore re-guarded to generation ${prev.generation} entries [${re.status}]`);
+  if (prev) {
+    const giDirs = [];
+    const giFiles = [];
+    const addEntry = (raw) => {
+      if (!raw || raw.startsWith(".skills-install")) return;
+      if (raw.endsWith("/")) giDirs.push(raw.replace(/\/+$/, ""));
+      else giFiles.push(raw);
+    };
+    if (prev.kernel && prev.kernel.gitignore && Array.isArray(prev.kernel.gitignore.entries)) {
+      prev.kernel.gitignore.entries.forEach(addEntry);
+    }
+    if (prev.harnessConfig && prev.harnessConfig.file) {
+      addEntry(prev.harnessConfig.file);
+    }
+    if (giDirs.length > 0 || giFiles.length > 0) {
+      const re = guardGitignore({ root: LIFECYCLE_ROOT, skillDirs: [...new Set(giDirs)], fileEntries: [...new Set(giFiles)] });
+      console.log(`🛡️  .gitignore re-guarded to generation ${prev.generation} entries [${re.status}]`);
+    }
   }
   saveManifest(mf);
   console.log(

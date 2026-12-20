@@ -195,12 +195,12 @@ function isInstalled(pkg, fromFile) {
   return false;
 }
 
-const VALID_NPM_PKG_RE = /^(?:@[a-z0-9-~][a-z0-9-._~]*\/)?[a-z0-9-~][a-z0-9-._~]*$/;
+const VALID_NPM_PKG_RE = /^(?:@[a-z0-9~][a-z0-9-._~]*\/)?[a-z0-9~][a-z0-9-._~]*$/;
 
 /** Check if a package exists in the public registry via pnpm view */
 async function registryHas(pkg) {
   if (!VALID_NPM_PKG_RE.test(pkg)) return false;
-  const raw = await runScriptGuarded("pnpm", ["view", pkg, "version"], { timeoutMs: 15000 });
+  const raw = await runScriptGuarded("pnpm", ["view", "--", pkg, "version"], { timeoutMs: 15000 });
   if (raw.timedOut) return false;
   return raw.code === 0;
 }

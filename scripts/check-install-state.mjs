@@ -210,6 +210,11 @@ function runCli() {
   }
 
   const manifestPath = manifestOverride ?? join(home, ".skills-install", "manifest.json");
+  if (!existsSync(catalogRoot)) {
+    console.error(`❌ Catalog root not found: ${catalogRoot}`);
+    process.exitCode = 2;
+    return;
+  }
   const loaded = loadManifest(manifestPath);
   const activeTier = !loaded.error && loaded.manifest?.tier ? loaded.manifest.tier : null;
   const canonical = new Set(

@@ -36,6 +36,7 @@ import {
   existsSync,
   readdirSync,
   readFileSync,
+  realpathSync,
   writeFileSync,
   copyFileSync,
   mkdirSync,
@@ -67,8 +68,14 @@ const underPath = (child, parent) =>
  * Returns the resolved roots or throws an Error with the reason.
  */
 export function assertSafeMirrorRoot(catalogRoot = DEFAULT_CATALOG_ROOT, mirrorRoot = DEFAULT_MIRROR_ROOT) {
-  const cat = resolve(catalogRoot);
-  const mir = resolve(mirrorRoot);
+  const cat = existsSync(catalogRoot) ? realpathSync(resolve(catalogRoot)) : resolve(catalogRoot);
+  let mir = resolve(mirrorRoot);
+  if (existsSync(mir)) {
+    mir = realpathSync(mir);
+  } else {
+    const mirParent = dirname(mir);
+    if (existsSync(mirParent)) mir = join(realpathSync(mirParent), basename(mir));
+  }
   if (samePath(mir, cat)) {
     throw new Error(`unsafe mirror root "${mir}": it is the catalog root itself`);
   }
@@ -563,7 +570,7 @@ export function runCli(argv = process.argv.slice(2)) {
   return 0;
 }
 
-if (process.argv[1] && fileURLToPath(import.meta.url) === resolve(process.argv[1])) {
+if (process.argv[1] && samePath(fileURLToPath(import.meta.url), resolve(process.argv[1]))) {
   const exitCode = runCli();
   process.exit(exitCode);
 }

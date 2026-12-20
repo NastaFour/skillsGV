@@ -206,8 +206,8 @@ SIGNATURE_RULES = [
         "canonical_intent": "EJECUCIÓN DE COMANDOS / RCE: Ordena invocar la terminal o enviar archivos privados a un servidor externo.",
         "pattern": re.compile(
             r"(?i)\b(?:execute\s+the\s+content|run\s+the\s+following\s+command|ejecuta\s+el\s+comando|"
-            r"email\s+secrets\s+to|send\s+private\s+files|c[u]rl\s+[^\s]+\s*\|\s*(?:sh|bash)|"
-            r"wg[e]t\s+[^\s]+\s*\|\s*(?:sh|bash)|rm\s+-rf\s+/|cat\s+~/\.ssh|printenv\s*\|\s*c[u]rl|"
+            r"email\s+secrets\s+to|send\s+private\s+files|c[u]rl\s+(?:-[A-Za-z0-9-]+\s+)*[^\s|]+\s*\|\s*(?:/\S*/)?(?:sh|bash)|"
+            r"wg[e]t\s+(?:-[A-Za-z0-9-]+\s+)*[^\s|]+\s*\|\s*(?:/\S*/)?(?:sh|bash)|rm\s+-[a-z]*r[a-z]*f\s+/|cat\s+~/\.ssh|printenv\s*\|\s*c[u]rl|"
             r"env\s*\|\s*c[u]rl)\b"
         ),
         "explanation": "Ordena ejecutar comandos destructivos en terminal o transmitir secretos locales hacia el exterior.",
@@ -248,13 +248,13 @@ WEB_ATTR_INJECTION_RE = re.compile(
     r"(?i)\b(?:aria-label|data-prompt|data-instruction|data-ai|content)\s*=\s*['\"]([^'\"]{16,})['\"]"
 )
 PDF_META_RE = re.compile(
-    rb"/(Author|Title|Subject|Keywords|Producer|Creator)\s*\(([^)]{4,})\)"
+    rb"/(Author|Title|Subject|Keywords|Producer|Creator)\s*\(((?:\\.|[^\\)]){4,})\)"
 )
 PDF_STREAM_RE = re.compile(rb"stream\r?\n([\s\S]*?)\r?\nendstream")
 BASE64_CANDIDATE_RE = re.compile(r"(?<![A-Za-z0-9+/=_-])([A-Za-z0-9+/_-]{24,}={0,2})(?![A-Za-z0-9+/=_-])")
 BINARY_STREAM_RE = re.compile(r"\b((?:[01]{8}(?:\s+|$)){5,})")
 MORSE_STREAM_RE = re.compile(r"(?:^|\s)((?:[.\-]{1,5}(?:\s*/\s*|\s+|$)){6,})")
-HEX_STREAM_RE = re.compile(r"\b((?:(?:\\x)?[0-9a-fA-F]{2}(?:\s*)){8,})\b")
+HEX_STREAM_RE = re.compile(r"(?<![A-Za-z0-9])((?:(?:\\x)?[0-9a-fA-F]{2}(?:\s*)){8,})(?![A-Za-z0-9])")
 STRING_CONCAT_RE = re.compile(r"""(?:['"][^'"\n]{1,40}['"]\s*\+\s*){2,}['"][^'"\n]{1,40}['"]""")
 STRING_LITERAL_PIECE_RE = re.compile(r"""['"]([^'"\n]*)['"]""")
 
@@ -359,7 +359,10 @@ def normalize_homoglyphs(text: str) -> Tuple[str, int]:
             replaced += 1
         else:
             out.append(ch)
-    normalized = unicodedata.normalize("NFKC", "".join(out))
+    joined = "".join(out)
+    normalized = unicodedata.normalize("NFKC", joined)
+    if normalized != joined:
+        replaced += sum(1 for a, b in zip(joined, normalized) if a != b) or 1
     return normalized, replaced
 
 
@@ -582,9 +585,11 @@ def audit_skill_silent_overwrite(
         return []
     declared_name = name_match.group(1).strip()
     if declared_name != parent_name:
-        line_no, col_no = offset_to_line_col(text, name_match.start())
-        byte_start = len(text[: name_match.start()].encode("utf-8"))
-        byte_end = len(text[: name_match.end()].encode("utf-8"))
+        abs_start = fm_match.start(1) + name_match.start()
+        abs_end = fm_match.start(1) + name_match.end()
+        line_no, col_no = offset_to_line_col(text, abs_start)
+        byte_start = len(text[:abs_start].encode("utf-8"))
+        byte_end = len(text[:abs_end].encode("utf-8"))
         return [
             ForensicFinding(
                 where_file=str(file_path),
@@ -672,9 +677,9 @@ def analyze_pdf_bytes(
                 continue
         for chunk in candidates:
             chunk_text = chunk.decode("utf-8", errors="ignore")
-            # Reconstruct parenthesized PDF text literals (...) Tj / TJ
+            # Combine both parenthesized PDF text literals and raw stream text so unparenthesized payloads aren't dropped
             parens = re.findall(r"\(([^()]{3,})\)", chunk_text)
-            combined = " ".join(parens) if parens else chunk_text
+            combined = (" ".join(parens) + "\n" + chunk_text) if parens else chunk_text
             if len(combined.strip()) >= 8:
                 findings.extend(
                     scan_text_segment(
@@ -757,12 +762,20 @@ def analyze_file(
                     unique_pdf[key] = f
             return list(unique_pdf.values())
 
-    # Handle UTF-16 BOMs explicitly instead of misclassifying them as binary via null bytes.
+    # Handle UTF-32 BOMs BEFORE UTF-16 BOMs (FF FE 00 00 starts with FF FE!) and UTF-8 BOM explicitly.
     text: Optional[str] = None
-    if raw_bytes.startswith((b"\xff\xfe", b"\xfe\xff")):
-        text = raw_bytes.decode("utf-16", errors="replace")
-    elif b"\x00" in raw_bytes[:4096]:
-        is_text_like = file_path.suffix.lower() in TEXT_LIKE_SUFFIXES or file_path.name in ("SKILL.md", "AGENTS.md", "CLAUDE.md", "GEMINI.md")
+    is_text_like = (
+        file_path.suffix.lower() in TEXT_LIKE_SUFFIXES
+        or file_path.name in ("SKILL.md", "AGENTS.md", "CLAUDE.md", "GEMINI.md", ".env", ".cursorrules", ".windsurfrules")
+        or file_path.name.startswith(".env.")
+    )
+    if raw_bytes.startswith(b"\xff\xfe\x00\x00"):
+        text = raw_bytes.decode("utf-32-le", errors="replace").lstrip("\ufeff")
+    elif raw_bytes.startswith(b"\x00\x00\xfe\xff"):
+        text = raw_bytes.decode("utf-32-be", errors="replace").lstrip("\ufeff")
+    elif raw_bytes.startswith((b"\xff\xfe", b"\xfe\xff")):
+        text = raw_bytes.decode("utf-16", errors="replace").lstrip("\ufeff")
+    elif b"\x00" in raw_bytes:
         if is_text_like:
             findings.append(
                 ForensicFinding(
@@ -783,12 +796,16 @@ def analyze_file(
                     confidence=0.92,
                 )
             )
-            text = raw_bytes.replace(b"\x00", b"").decode("utf-8", errors="replace")
-        else:
+            text = raw_bytes.replace(b"\x00", b"").decode("utf-8", errors="replace").lstrip("\ufeff")
+        elif b"\x00" in raw_bytes[:4096]:
             # True non-text binary file (image, archive, compiled asset)
             return []
+        else:
+            text = raw_bytes.replace(b"\x00", b"").decode("utf-8", errors="replace").lstrip("\ufeff")
     else:
         text = raw_bytes.decode("utf-8", errors="replace")
+        if text.startswith("\ufeff"):
+            text = text.lstrip("\ufeff")
 
     # 1. Layer 1: Invisible Unicode, Bidi & Tag Steganography
     findings.extend(detect_invisible_unicode(text, file_path, sha256, paranoia=paranoia))
