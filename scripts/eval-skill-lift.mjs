@@ -91,9 +91,11 @@ function runRunnerCmd(cmd, prompt, cwd) {
   });
   const durationMs = Date.now() - start;
   return {
-    stdout: `${res.stdout || ""}\n${res.stderr || ""}`.trim(),
+    stdout: String(res.stdout || "").trim(),
+    stderr: String(res.stderr || "").trim(),
     durationMs,
-    exitCode: res.status ?? 1,
+    timedOut: res.error?.code === "ETIMEDOUT",
+    exitCode: res.status ?? (res.error ? -1 : 1),
   };
 }
 
@@ -115,7 +117,13 @@ export function evaluateTaskPack(packPath, { root = REPO_ROOT, mode = "dry-run",
 
   try {
     for (const task of tasks) {
+      if (!task.skill || !task.prompt) {
+        throw new Error(`Task "${task.id || "?"}" must declare both "skill" and "prompt"`);
+      }
       const skillBody = loadSkillContent(root, task.skill);
+      if (mode === "live" && !skillBody) {
+        throw new Error(`Skill "${task.skill}" for task "${task.id}" could not be loaded (refusing A/A fallback)`);
+      }
       const barePrompt = task.prompt;
       const skillPrompt = skillBody
         ? `<skill_instructions name="${task.skill}">\n${skillBody.trim()}\n</skill_instructions>\n\nTask: ${barePrompt}`

@@ -247,7 +247,7 @@ function runLive() {
       const checks = item.expectations.map((exp) =>
         evaluateExpectation(exp, { text: run.stdout, prompt: item.prompt, root: REPO_ROOT })
       );
-      const ok = checks.every((c) => c.ok);
+      const ok = run.exitCode === 0 && checks.every((c) => c.ok);
       results.push({
         skill: suite.skill,
         evalId: item.id,

@@ -5,6 +5,8 @@ import { join, resolve } from "node:path";
 import { tmpdir } from "node:os";
 import { spawnSync } from "node:child_process";
 import { scanSkillSpector } from "../00-meta-skills/skill-spector/scripts/skill-spector.mjs";
+import { blindRandomize, formatAbSummaryTable, runAbLoop } from "../_shared/eval-ab.mjs";
+import { validateRouterOutput } from "../00-meta-skills/skill-router/scripts/validate-output.mjs";
 
 const ROOT = resolve(import.meta.dirname, "..");
 const SAFE_READ = join(ROOT, "03-ai-ml", "prompt-shield", "scripts", "safe_read.py");
@@ -12,6 +14,8 @@ const CHECK_PKG = join(ROOT, "06-code-quality", "dependency-guardian", "scripts"
 const CHECK_STATE = join(ROOT, "scripts", "check-install-state.mjs");
 const INSTALLER = join(ROOT, "00-meta-skills", "skill-sync", "scripts", "install-skills.mjs");
 const SYNC_ADDON = join(ROOT, "scripts", "sync-addon.mjs");
+const ROUTER = join(ROOT, "00-meta-skills", "skill-router", "scripts", "skill-router.mjs");
+const VALIDATOR = join(ROOT, "00-meta-skills", "skill-validator", "scripts", "validate-skills.mjs");
 
 function tempDir(t, prefix) {
   const dir = mkdtempSync(join(tmpdir(), prefix));
@@ -109,4 +113,39 @@ test("R1 install-skills: rollback preserves .claude/settings.local.json without 
   const gi = readFileSync(join(target, ".gitignore"), "utf8");
   assert.ok(gi.includes(".claude/settings.local.json"), `Dropped harness entry on rollback:\n${gi}`);
   assert.ok(!gi.includes(".claude/settings.local.json/"), `Corrupted file entry with trailing slash:\n${gi}`);
+});
+
+test("R2 eval-ab: blindRandomize strips arm label, formatAbSummaryTable formats negative lift without +-", () => {
+  const b = blindRandomize({ arm: "bare", stdout: "a" }, { arm: "skill", stdout: "b" });
+  assert.equal("arm" in b.candidate1, false, "candidate1 must not expose unblinded arm");
+  assert.equal("arm" in b.candidate2, false, "candidate2 must not expose unblinded arm");
+  const md = formatAbSummaryTable({
+    totalTasks: 1, bareWins: 1, skillWins: 0, ties: 0,
+    bareWinRatePercent: 100, skillWinRatePercent: 0, tieRatePercent: 0,
+    avgBareScore: 4, avgSkillScore: 2, avgScoreLift: -2,
+    avgDurationDeltaMs: -10, avgCharDelta: -5,
+  });
+  assert.ok(!md.includes("+-"), `Unexpected "+-" in summary table:\n${md}`);
+});
+
+test("R2 skill-router & validate-output: rejects negative --diff, NaN confidence, undefined primary, non-array secondary", () => {
+  assert.equal(spawnSync(process.execPath, [ROUTER, "--query", "refactor", "--diff", "-5"], { encoding: "utf8" }).status, 2);
+  const res = spawnSync(process.execPath, [ROUTER, "--query", "debug my-nextjs-clone", "--json", "--no-turn-cache"], { encoding: "utf8" });
+  assert.equal(res.status, 0, res.stderr);
+  assert.equal(JSON.parse(res.stdout).deprecatedHit, null, `my-nextjs-clone must not hit deprecated nextjs: ${res.stdout}`);
+
+  const v = validateRouterOutput(
+    { primary: undefined, secondary: 42, tier1toLoad: [], confidence: NaN },
+    { validSkillNames: new Set(), triggeredExact: false }
+  );
+  assert.equal(v.ok, false);
+  assert.ok(v.violations.some((m) => m.includes("confidence")));
+  assert.ok(v.violations.some((m) => m.includes("primary")));
+  assert.ok(v.violations.some((m) => m.includes("secondary")));
+});
+
+test("R2 validate-skills: single SKILL.md target skips repo-wide index-sync checks", () => {
+  const res = spawnSync(process.execPath, [VALIDATOR, join(ROOT, "00-meta-skills", "skill-router", "SKILL.md"), "--json"], { encoding: "utf8" });
+  assert.equal(res.status, 0, res.stdout || res.stderr);
+  assert.ok(!res.stdout.includes("index-sync-skills-missing"), res.stdout);
 });

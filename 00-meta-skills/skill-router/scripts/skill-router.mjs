@@ -310,7 +310,7 @@ for (let i = 0; i < args.length; i++) {
     query = val;
   } else if (args[i] === "--diff") {
     const val = args[++i];
-    if (!val || Number.isNaN(parseInt(val, 10))) { console.error("--diff requires an integer"); process.exit(2); }
+    if (!val || !/^\d+$/.test(val)) { console.error("--diff requires a non-negative integer"); process.exit(2); }
     diffLines = parseInt(val, 10);
   } else if (args[i] === "--json") jsonOut = true;
   else if (args[i] === "--turn-cache") {
@@ -520,7 +520,7 @@ if (!primary && scored.length > 0) {
 if (!primary) {
   for (const s of index) {
     if (s.deprecated) {
-      const nameRe = buildWordBoundaryRegex(normalizeText(s.name));
+      const nameRe = buildDeprecatedNameRegex(normalizeText(s.name));
       let triggerHit = nameRe.test(qLower);
       if (!triggerHit && Array.isArray(s.triggers)) {
         for (const t of s.triggers) {
@@ -539,6 +539,7 @@ if (!primary) {
         primary = s.redirect; // follow redirect deterministically
         confidence = 1.0;
         triggeredExact = true;
+        secondary = [...new Set(scored.filter((item) => item.name !== primary).slice(0, 4).map((item) => item.name))];
         break;
       }
     }

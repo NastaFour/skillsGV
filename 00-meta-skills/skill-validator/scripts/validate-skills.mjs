@@ -1390,7 +1390,7 @@ if (checkDeps) {
   }
 }
 
-if (!skipIndexSync) {
+if (!skipIndexSync && !statSync(targetPath).isFile()) {
   const syncIssues = runIndexSyncChecks(catalogNames, skills, targetPath);
   if (syncIssues.length > 0) {
     countIssues(syncIssues);

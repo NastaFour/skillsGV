@@ -258,6 +258,9 @@ export function checkMcpParity(root) {
 
   const serverMap = new Map();
   for (const [id, s] of Object.entries(manifest.servers)) {
+    if (!s || typeof s !== "object" || Array.isArray(s)) {
+      return { pass: false, cause: `Server "${id}" must be a JSON object` };
+    }
     if (!s.purpose) return { pass: false, cause: `Server "${id}" missing required "purpose" field` };
     if (!Array.isArray(s.requiredBy)) return { pass: false, cause: `Server "${id}" missing required "requiredBy" array` };
     serverMap.set(id, s.requiredBy.map(String));
@@ -285,6 +288,7 @@ export function checkMcpParity(root) {
     const reqRaw = getNestedField(parsed.front, "metadata", "requires-mcp");
     if (reqRaw) {
       const serverIds = parseListValue(reqRaw);
+      if (serverIds.length === 0) continue;
       const fallback = getNestedField(parsed.front, "metadata", "mcp-fallback");
       if (!fallback) {
         return { pass: false, cause: `Skill "${skillName}" declares requires-mcp without metadata.mcp-fallback` };

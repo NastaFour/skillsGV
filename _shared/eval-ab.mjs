@@ -65,17 +65,20 @@ export function buildAbPair(evalContext, root = REPO_ROOT) {
  * Returns { candidate1, candidate2, mapping: { candidate1, candidate2 } }.
  */
 export function blindRandomize(bareArm, skillArm) {
+  const stripArm = ({ arm: _arm, ...rest }) => rest;
+  const bareBlinded = stripArm(bareArm);
+  const skillBlinded = stripArm(skillArm);
   const isBareFirst = Math.random() < 0.5;
   if (isBareFirst) {
     return {
-      candidate1: { ...bareArm },
-      candidate2: { ...skillArm },
+      candidate1: bareBlinded,
+      candidate2: skillBlinded,
       mapping: { candidate1: "bare", candidate2: "skill" },
     };
   }
   return {
-    candidate1: { ...skillArm },
-    candidate2: { ...bareArm },
+    candidate1: skillBlinded,
+    candidate2: bareBlinded,
     mapping: { candidate1: "skill", candidate2: "bare" },
   };
 }
@@ -275,14 +278,15 @@ export function calculateAbSummary(results = []) {
  * Formats A/B summary statistics as a markdown / terminal table.
  */
 export function formatAbSummaryTable(summary) {
+  const winRateDelta = Number((summary.skillWinRatePercent - summary.bareWinRatePercent).toFixed(1));
   return [
     `### ⚖️ Live A/B Evaluation Summary`,
     ``,
     `| Metric | Arm: Bare (Control) | Arm: Skill (Treatment) | Delta / Lift |`,
     `|---|---|---|---|`,
-    `| **Win Rate** | ${summary.bareWinRatePercent}% (${summary.bareWins}/${summary.totalTasks}) | **${summary.skillWinRatePercent}%** (${summary.skillWins}/${summary.totalTasks}) | **+${Number((summary.skillWinRatePercent - summary.bareWinRatePercent).toFixed(1))}%** |`,
+    `| **Win Rate** | ${summary.bareWinRatePercent}% (${summary.bareWins}/${summary.totalTasks}) | **${summary.skillWinRatePercent}%** (${summary.skillWins}/${summary.totalTasks}) | **${winRateDelta >= 0 ? "+" : ""}${winRateDelta}%** |`,
     `| **Ties** | - | - | ${summary.tieRatePercent}% (${summary.ties}/${summary.totalTasks}) |`,
-    `| **Average Score (1-5)** | ${summary.avgBareScore} | **${summary.avgSkillScore}** | **+${summary.avgScoreLift}** |`,
+    `| **Average Score (1-5)** | ${summary.avgBareScore} | **${summary.avgSkillScore}** | **${summary.avgScoreLift >= 0 ? "+" : ""}${summary.avgScoreLift}** |`,
     `| **Avg Duration** | - | - | ${summary.avgDurationDeltaMs >= 0 ? "+" : ""}${summary.avgDurationDeltaMs} ms |`,
     `| **Avg Output Chars** | - | - | ${summary.avgCharDelta >= 0 ? "+" : ""}${summary.avgCharDelta} chars |`,
     ``,
@@ -319,7 +323,10 @@ export function runAbLoop({
 
       // Execute Arm A: Bare
       const bareRun = agentRunner(pair.barePrompt);
-      const bareScore = scoreRubric(bareRun.stdout, item.expectations);
+      const bareFailed = (bareRun.exitCode !== undefined && bareRun.exitCode !== 0) || Boolean(bareRun.timedOut);
+      const bareScore = bareFailed
+        ? { totalScore: 0, complianceRate: 0, passedChecks: [] }
+        : scoreRubric(bareRun.stdout, item.expectations);
       const bareArm = {
         arm: "bare",
         stdout: bareRun.stdout,
@@ -332,7 +339,10 @@ export function runAbLoop({
 
       // Execute Arm B: Skill
       const skillRun = agentRunner(pair.skillPrompt);
-      const skillScore = scoreRubric(skillRun.stdout, item.expectations);
+      const skillFailed = (skillRun.exitCode !== undefined && skillRun.exitCode !== 0) || Boolean(skillRun.timedOut);
+      const skillScore = skillFailed
+        ? { totalScore: 0, complianceRate: 0, passedChecks: [] }
+        : scoreRubric(skillRun.stdout, item.expectations);
       const skillArm = {
         arm: "skill",
         stdout: skillRun.stdout,

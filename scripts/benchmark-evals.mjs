@@ -35,7 +35,7 @@ const HISTORICAL_KERNEL_TOKENS = bytesToTokens(HISTORICAL_KERNEL_BYTES); // ~6,1
 export function calculateMetrics(root = REPO_ROOT) {
   // 1. Always-On Token metrics
   const agentsPath = join(root, "AGENTS.md");
-  const agentsBytes = existsSync(agentsPath) ? readFileSync(agentsPath, "utf8").length : 2476;
+  const agentsBytes = existsSync(agentsPath) ? Buffer.byteLength(readFileSync(agentsPath, "utf8"), "utf8") : 2476;
   const currentTokens = bytesToTokens(agentsBytes);
   const tokenSavingsPercent = Number((((HISTORICAL_KERNEL_TOKENS - currentTokens) / HISTORICAL_KERNEL_TOKENS) * 100).toFixed(1));
 
@@ -49,7 +49,7 @@ export function calculateMetrics(root = REPO_ROOT) {
   for (const suite of suites) {
     for (const res of suite.results) {
       for (const check of res.checks) {
-        if (check.kind === "routes-to") routingChecks.push(check);
+        if (check.kind === "routes-to" || check.kind === "not-routes-to") routingChecks.push(check);
         else contentChecks.push(check);
       }
     }
@@ -150,10 +150,12 @@ function runCli() {
 
   if (args.includes("--json")) {
     console.log(JSON.stringify(metrics, null, 2));
+    if (metrics.quality.checksFailed > 0) process.exitCode = 1;
     return;
   }
   if (args.includes("--markdown")) {
     console.log(formatMarkdown(metrics));
+    if (metrics.quality.checksFailed > 0) process.exitCode = 1;
     return;
   }
   if (args.includes("--quiet")) {
