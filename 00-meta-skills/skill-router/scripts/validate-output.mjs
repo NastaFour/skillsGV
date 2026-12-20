@@ -11,6 +11,8 @@
  * Returns { ok, violations[] }.
  */
 
+import { PHASE3_CRITIC_ONLY_SKILLS } from "./skill-router.mjs";
+
 const PRIMARY_CONFIDENCE_THRESHOLD = 0.6;
 
 /**
@@ -92,19 +94,7 @@ export function validateRouterOutput(output, ctx) {
     if (typeof output.phasePlan !== "object" || Array.isArray(output.phasePlan)) {
       violations.push("phasePlan must be an object when present");
     } else {
-      const criticOnly = new Set([
-        "impeccable",
-        "taste-skill",
-        "refactoring-ui",
-        "interface-design",
-        "ai-design-check-stageshow",
-        "web-design-guidelines",
-        "ux-auditor-agent",
-        "expo-production-auditor",
-        "mobile-automation-mcp",
-        "frontend-debugging-protocol",
-        "ui-diff",
-      ]);
+      const criticOnly = PHASE3_CRITIC_ONLY_SKILLS;
       for (const bucketKey of ["phase1", "phase2a", "phase2b", "phase3a", "phase3b"]) {
         const arr = output.phasePlan[bucketKey];
         if (!Array.isArray(arr)) {

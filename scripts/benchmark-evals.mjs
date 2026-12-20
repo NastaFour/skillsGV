@@ -62,8 +62,11 @@ export function calculateMetrics(root = REPO_ROOT) {
   const contentCompliance = contentChecks.length > 0 ? Number(((contentPassed / contentChecks.length) * 100).toFixed(1)) : 100;
 
   const totalChecks = summary.checks;
-  const totalPassed = totalChecks - summary.failed;
-  const overallSuccessRate = totalChecks > 0 ? Number(((totalPassed / totalChecks) * 100).toFixed(1)) : 100;
+  const totalPassed = routingPassed + contentPassed;
+  const checksFailed = Math.max(summary.failed, totalChecks - totalPassed);
+  const overallSuccessRate = totalChecks > 0
+    ? Number(((totalPassed / totalChecks) * 100).toFixed(1))
+    : (checksFailed > 0 ? 0 : 100);
 
   return {
     timestamp: new Date().toISOString(),
@@ -83,7 +86,7 @@ export function calculateMetrics(root = REPO_ROOT) {
       evalsCount: summary.evals,
       totalChecks,
       checksPassed: totalPassed,
-      checksFailed: summary.failed,
+      checksFailed,
       successRatePercent: overallSuccessRate,
       contentCompliancePercent: contentCompliance,
     },
@@ -154,12 +157,15 @@ function runCli() {
     return;
   }
   if (args.includes("--quiet")) {
+    const status = metrics.quality.checksFailed > 0 ? `FAIL (${metrics.quality.checksFailed} failed)` : "PASS";
     console.log(
-      `skillsGV Benchmark: ${metrics.quality.suitesCount} suites, ${metrics.quality.totalChecks} checks PASS, -${metrics.tokens.tokenSavingsPercent}% tokens`
+      `skillsGV Benchmark: ${metrics.quality.suitesCount} suites, ${metrics.quality.checksPassed}/${metrics.quality.totalChecks} checks ${status}, -${metrics.tokens.tokenSavingsPercent}% tokens`
     );
+    if (metrics.quality.checksFailed > 0) process.exitCode = 1;
     return;
   }
   console.log(formatTerminal(metrics));
+  if (metrics.quality.checksFailed > 0) process.exitCode = 1;
 }
 
 function isMainModule() {

@@ -148,11 +148,17 @@ export function evaluateTaskPack(packPath, { root = REPO_ROOT, mode = "dry-run",
       const bareText = bRes.stdout;
       const skillText = sRes.stdout;
 
-      const bareRubric = scoreRubric(bareText, task.checks || []);
-      const skillRubric = scoreRubric(skillText, task.checks || []);
+      const bareFailed = bRes.exitCode !== 0 || bRes.timedOut;
+      const skillFailed = sRes.exitCode !== 0 || sRes.timedOut;
+      const bareRubric = bareFailed
+        ? { complianceRate: 0, totalScore: 0 }
+        : scoreRubric(bareText, task.checks || []);
+      const skillRubric = skillFailed
+        ? { complianceRate: 0, totalScore: 0 }
+        : scoreRubric(skillText, task.checks || []);
       const securityChecks = task.securityChecks || [];
-      const bareSec = securityChecks.length ? scoreRubric(bareText, securityChecks).complianceRate : 1;
-      const skillSec = securityChecks.length ? scoreRubric(skillText, securityChecks).complianceRate : 1;
+      const bareSec = bareFailed ? 0 : (securityChecks.length ? scoreRubric(bareText, securityChecks).complianceRate : 1);
+      const skillSec = skillFailed ? 0 : (securityChecks.length ? scoreRubric(skillText, securityChecks).complianceRate : 1);
 
       const bareScore = Number((bareRubric.complianceRate * 100).toFixed(1));
       const skillScore = Number((skillRubric.complianceRate * 100).toFixed(1));
@@ -165,7 +171,9 @@ export function evaluateTaskPack(packPath, { root = REPO_ROOT, mode = "dry-run",
       const judgment = evaluateBlindJudge(blinded, (c1, c2) => {
         if (c1.complianceRate > c2.complianceRate) return "candidate1";
         if (c2.complianceRate > c1.complianceRate) return "candidate2";
-        return c1.score >= c2.score ? "candidate1" : "candidate2";
+        if (c1.score > c2.score) return "candidate1";
+        if (c2.score > c1.score) return "candidate2";
+        return "tie";
       });
 
       taskResults.push({
@@ -296,11 +304,23 @@ if (isCliEntry) {
   for (let i = 0; i < args.length; i++) {
     const a = args[i];
     if (a === "--") continue;
-    if (a === "--pack") packPath = resolve(args[++i]);
-    else if (a === "--mode") mode = args[++i];
-    else if (a === "--runner-cmd") runnerCmd = args[++i];
-    else if (a === "--out") outPath = resolve(args[++i]);
-    else if (a === "--json") jsonOut = true;
+    if (a === "--pack") {
+      const val = args[++i];
+      if (!val || val.startsWith("-")) { console.error("--pack requires a JSON file path"); process.exit(2); }
+      packPath = resolve(val);
+    } else if (a === "--mode") {
+      const val = args[++i];
+      if (!val || val.startsWith("-")) { console.error("--mode requires dry-run or live"); process.exit(2); }
+      mode = val;
+    } else if (a === "--runner-cmd") {
+      const val = args[++i];
+      if (!val) { console.error("--runner-cmd requires a command string"); process.exit(2); }
+      runnerCmd = val;
+    } else if (a === "--out") {
+      const val = args[++i];
+      if (!val || val.startsWith("-")) { console.error("--out requires an output file path"); process.exit(2); }
+      outPath = resolve(val);
+    } else if (a === "--json") jsonOut = true;
     else if (a === "--help" || a === "-h") {
       console.log('Usage: node eval-skill-lift.mjs [--pack <json>] [--mode dry-run|live] [--runner-cmd "<cli>"] [--out <BENCHMARK.md>] [--json]');
       process.exit(0);

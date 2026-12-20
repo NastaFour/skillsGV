@@ -361,7 +361,7 @@ export function runAbLoop({
 
       results.push({
         taskId: item.id,
-        skill: suite.skill,
+        skillName: suite.skill,
         prompt: item.prompt,
         winner: judgment.winner,
         loser: judgment.loser,

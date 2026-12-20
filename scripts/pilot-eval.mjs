@@ -798,7 +798,7 @@ for (const t of tasks) {
 
   results.push({
     taskId: t.taskId,
-    skill: t.skill,
+    skillName: t.skill,
     prompt: t.prompt,
     winner: judgment.winner,
     loser: judgment.loser,

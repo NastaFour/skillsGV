@@ -399,14 +399,20 @@ function validate(file, catalogNames) {
   const refMatches = bodyWithoutCode.matchAll(/\[([^\]]*)\]\(([^)]+)\)/g);
   const fileDir = dirname(file);
   for (const match of refMatches) {
-    const refPath = match[2];
+    const rawTarget = match[2].trim();
+    // Strip optional markdown link title ("title"), query (?foo=bar), and #anchor before checking disk
+    const refPath = rawTarget
+      .replace(/\s+(?:"[^"]*"|'[^']*'|\([^)]*\))\s*$/, "")
+      .split(/[?#]/)[0]
+      .trim();
+    if (!refPath) continue;
     // Skip external URLs, anchors, mailto, and template placeholders
     if (refPath.match(/^(https?:|mailto:|#|<)/)) continue;
     if (refPath.includes("<") || refPath.includes(">")) continue;
     // Resolve relative path from the SKILL.md location
     const resolved = resolve(fileDir, refPath);
     if (!existsSync(resolved)) {
-      issues.push({ severity: "warning", check: "broken-reference", msg: `Reference "${match[1]}" points to non-existent file: ${refPath}` });
+      issues.push({ severity: "warning", check: "broken-reference", msg: `Reference "${match[1]}" points to non-existent file: ${match[2]}` });
     }
   }
 
@@ -994,6 +1000,7 @@ function runRegistryConsistencyCheck(skills, targetPath) {
     return issues;
   }
 
+  if (!existsSync(skillsMdPath)) return issues;
   const skillsMdEntries = parseSkillsMdEntries(readFileSync(skillsMdPath, "utf8"));
   const registryEntries = parseRegistryEntries(readFileSync(registryPath, "utf8"));
   const deprecatedNames = new Set();
@@ -1149,7 +1156,11 @@ export function computeSkillQualityScore(file, content, parsed, existingIssues =
   if (!allowedTools) {
     reliability -= 20;
   } else {
-    const toolTokens = allowedTools.trim().split(/\s+/);
+    const cleanedTools = allowedTools.trim().replace(/^\[|\]$/g, "");
+    const toolTokens = [];
+    const toolRe = /([A-Za-z][A-Za-z0-9_-]*(?:\([^)]*\))?)/g;
+    let tm;
+    while ((tm = toolRe.exec(cleanedTools)) !== null) toolTokens.push(tm[1].trim());
     if (toolTokens.some((tok) => tok === "Bash" || /^Bash\(\s*\*\s*\)$/i.test(tok))) {
       reliability -= 20;
     }
