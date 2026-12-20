@@ -100,12 +100,21 @@ function guardMarkerState(content) {
   return { regions, corrupt: overlapping || starts > regions.length };
 }
 
-/** Remove one guarded region plus the single separator newline it carried. */
+/** Remove one guarded region positionally plus the single separator newline it carried. */
 function removeRegion(content, region) {
-  const block = content.slice(region.start, region.end);
-  let next = content.replace(block, () => "");
-  if (content.startsWith(block)) next = next.replace(/^\r?\n/, "");
-  else if (content.endsWith(block)) next = next.replace(/\r?\n$/, "");
+  let start = region.start;
+  let end = region.end;
+  if (start === 0) {
+    // At file start: drop trailing newline after the block
+    const nl = content.slice(end).match(/^\r?\n/);
+    if (nl) end += nl[0].length;
+  } else {
+    // Mid/end of file: drop one preceding newline when present
+    const prevSlice = content.slice(0, start);
+    if (prevSlice.endsWith("\r\n")) start -= 2;
+    else if (prevSlice.endsWith("\n")) start -= 1;
+  }
+  const next = content.slice(0, start) + content.slice(end);
   return next.replace(/(\r?\n)(\r?\n)$/, "$1");
 }
 
@@ -438,7 +447,7 @@ function parseGuardedEntries(content, region) {
  * path UNIONS with previously guarded entries: a re-install for a tool subset
  * never unguards directories an earlier generation installed.
  */
-export function guardGitignore({ root, skillDirs, metaDir = META_DIR, dryRun = false }) {
+export function guardGitignore({ root, skillDirs = [], fileEntries = [], metaDir = META_DIR, dryRun = false }) {
   const gi = join(root, ".gitignore");
   try {
     if (lstatExists(gi) && isSymlink(gi)) return { status: "skipped-symlink", created: false, entries: [] };
@@ -451,7 +460,9 @@ export function guardGitignore({ root, skillDirs, metaDir = META_DIR, dryRun = f
     // UNION with previously guarded entries: a re-install for a tool subset never
     // unguards directories an earlier generation installed (judgment-day F4).
     const existing = state.regions.flatMap((r) => parseGuardedEntries(prev, r) || []);
-    const wanted = [...new Set([...existing, ...skillDirs.map((d) => d.replace(/\/+$/, "") + "/"), metaDir + "/"])]
+    const dirEntries = skillDirs.map((d) => d.replace(/\/+$/, "") + "/");
+    const exactFiles = fileEntries.map((f) => f.replace(/\\/g, "/").replace(/\/+$/, ""));
+    const wanted = [...new Set([...existing, ...dirEntries, ...exactFiles, metaDir + "/"])]
       .filter((e) => e !== "")
       .sort();
     const blockTrim = adaptEol([GITIGNORE_MARK_START, ...wanted, GITIGNORE_MARK_END].join("\n"), eol);

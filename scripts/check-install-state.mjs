@@ -27,34 +27,11 @@ import { homedir } from "node:os";
 import { fileURLToPath } from "node:url";
 import { walkSkillPaths } from "../_shared/catalog-manifest.mjs";
 
-const __dirname = dirname(fileURLToPath(import.meta.url));
-
-let strict = false;
-let jsonOut = false;
-let includeDeprecated = false;
-let catalogRoot = resolve(__dirname, ".."); // catalog root; NEVER process.cwd()
-let home = homedir();
-let manifestOverride = null;
-
-const args = process.argv.slice(2);
-for (let i = 0; i < args.length; i++) {
-  const a = args[i];
-  if (a === "--strict") strict = true;
-  else if (a === "--json") jsonOut = true;
-  else if (a === "--include-deprecated") includeDeprecated = true;
-  else if (a === "--catalog") catalogRoot = resolve(args[++i]);
-  else if (a === "--home") home = resolve(args[++i]);
-  else if (a === "--manifest") manifestOverride = resolve(args[++i]);
-  else if (a === "--help" || a === "-h") {
-    printHelp();
-    process.exit(0);
-  } else {
-    console.error(`Unknown argument: ${a}`);
-    process.exit(2);
-  }
-}
-
-const manifestPath = manifestOverride ?? join(home, ".skills-install", "manifest.json");
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = dirname(__filename);
+const isWin = process.platform === "win32";
+const samePath = (a, b) => (isWin ? resolve(a).toLowerCase() === resolve(b).toLowerCase() : resolve(a) === resolve(b));
+const isCliEntry = Boolean(process.argv[1] && samePath(process.argv[1], __filename));
 
 // Mirrors install-skills.mjs AGENT_TARGETS globalInstallPath(): <id> -> <home>/<rel>/skills
 const RUNTIMES = [
@@ -164,7 +141,9 @@ function collectOwned(manifest, roots) {
       if (!e.dest) continue;
       for (const r of roots) {
         const prefix = r.root + sep;
-        if (!e.dest.startsWith(prefix)) continue;
+        const destNorm = isWin ? e.dest.toLowerCase() : e.dest;
+        const prefixNorm = isWin ? prefix.toLowerCase() : prefix;
+        if (!destNorm.startsWith(prefixNorm)) continue;
         const parts = e.dest.slice(prefix.length).split(sep);
         if (e.kind === "symlink" && parts.length === 1) owned.get(r.id).add(parts[0]);
         else if (parts.length === 2 && parts[1] === "SKILL.md") owned.get(r.id).add(parts[0]);
@@ -195,26 +174,64 @@ function printList(marker, label, list) {
   console.log(`      ${marker} ${label} (${list.length}): ${shown}${list.length > 12 ? ` … +${list.length - 12} more` : ""}`);
 }
 
-const loaded = loadManifest(manifestPath);
-const activeTier = !loaded.error && loaded.manifest?.tier ? loaded.manifest.tier : null;
-const canonical = new Set(
-  collectCatalogSkills(catalogRoot, { withDeprecated: includeDeprecated, tier: activeTier }).map((d) => basename(d))
-);
+function runCli() {
+  let strict = false;
+  let jsonOut = false;
+  let includeDeprecated = false;
+  let catalogRoot = resolve(__dirname, ".."); // catalog root; NEVER process.cwd()
+  let home = homedir();
+  let manifestOverride = null;
 
-if (loaded.error) {
-  if (jsonOut) {
-    console.log(
-      JSON.stringify(
-        { catalog: { root: catalogRoot, total: canonical.size }, manifest: { path: manifestPath, generation: null }, runtimes: [], summary: { errors: 1, pass: false, message: loaded.error } },
-        null,
-        2
-      )
-    );
-  } else {
-    console.error(`❌ ${loaded.error}`);
+  const args = process.argv.slice(2);
+  for (let i = 0; i < args.length; i++) {
+    const a = args[i];
+    if (a === "--strict") strict = true;
+    else if (a === "--json") jsonOut = true;
+    else if (a === "--include-deprecated") includeDeprecated = true;
+    else if (a === "--catalog") {
+      const val = args[++i];
+      if (!val || val.startsWith("-")) { console.error("--catalog requires a path"); process.exit(2); }
+      catalogRoot = resolve(val);
+    } else if (a === "--home") {
+      const val = args[++i];
+      if (!val || val.startsWith("-")) { console.error("--home requires a path"); process.exit(2); }
+      home = resolve(val);
+    } else if (a === "--manifest") {
+      const val = args[++i];
+      if (!val || val.startsWith("-")) { console.error("--manifest requires a path"); process.exit(2); }
+      manifestOverride = resolve(val);
+    } else if (a === "--help" || a === "-h") {
+      printHelp();
+      process.exit(0);
+    } else {
+      console.error(`Unknown argument: ${a}`);
+      process.exit(2);
+    }
   }
-  process.exitCode = 1;
-} else {
+
+  const manifestPath = manifestOverride ?? join(home, ".skills-install", "manifest.json");
+  const loaded = loadManifest(manifestPath);
+  const activeTier = !loaded.error && loaded.manifest?.tier ? loaded.manifest.tier : null;
+  const canonical = new Set(
+    collectCatalogSkills(catalogRoot, { withDeprecated: includeDeprecated, tier: activeTier }).map((d) => basename(d))
+  );
+
+  if (loaded.error) {
+    if (jsonOut) {
+      console.log(
+        JSON.stringify(
+          { catalog: { root: catalogRoot, total: canonical.size }, manifest: { path: manifestPath, generation: null }, runtimes: [], summary: { errors: 1, pass: false, message: loaded.error } },
+          null,
+          2
+        )
+      );
+    } else {
+      console.error(`❌ ${loaded.error}`);
+    }
+    process.exitCode = 1;
+    return;
+  }
+
   const manifest = loaded.manifest;
   const roots = RUNTIMES.map(([id, rel]) => ({ id, rel, root: join(home, rel, "skills") }));
   const owned = collectOwned(manifest, roots);
@@ -276,7 +293,11 @@ if (loaded.error) {
     console.log("");
     for (const rt of runtimes) {
       if (!rt.present) {
-        console.log(`  ${rt.id.padEnd(14)} not installed (no skills root)`);
+        if (rt.errors.length > 0) {
+          console.log(`  ${rt.id.padEnd(14)} ✖ ${rt.errors.join("; ")}`);
+        } else {
+          console.log(`  ${rt.id.padEnd(14)} not installed (no skills root)`);
+        }
         continue;
       }
       const infraNote = rt.infra.length ? ` · infra ${rt.infra.length}` : "";
@@ -298,3 +319,5 @@ if (loaded.error) {
 
   process.exitCode = strict && !pass ? 1 : 0;
 }
+
+if (isCliEntry) runCli();

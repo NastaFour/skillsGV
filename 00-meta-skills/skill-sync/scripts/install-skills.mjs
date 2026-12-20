@@ -71,11 +71,21 @@ let tierExplicit = false;
 
 for (let i = 0; i < args.length; i++) {
   const a = args[i];
-  if (a === "--target") target = resolve(args[++i]);
-  else if (a === "--tool") tools.push(args[++i]);
-  else if (a === "--symlink") useSymlink = true;
+  if (a === "--target") {
+    const val = args[++i];
+    if (!val || val.startsWith("-")) { console.error("--target requires a directory path."); process.exit(2); }
+    target = resolve(val);
+  } else if (a === "--tool") {
+    const val = args[++i];
+    if (!val || val.startsWith("-")) { console.error("--tool requires a tool id."); process.exit(2); }
+    tools.push(val);
+  } else if (a === "--symlink") useSymlink = true;
   else if (a === "--dry-run") dryRun = true;
-  else if (a === "--only") onlyCategories = args[++i].split(",").map((s) => s.trim());
+  else if (a === "--only") {
+    const val = args[++i];
+    if (!val || val.startsWith("-")) { console.error("--only requires a comma-separated list of categories."); process.exit(2); }
+    onlyCategories = val.split(",").map((s) => s.trim());
+  }
   else if (a === "--skills") {
     const raw = args[++i];
     if (!raw || !raw.trim() || raw.startsWith("-")) {
@@ -524,10 +534,11 @@ function pruneOwnedDeprecated(installPath, mf, deprecatedNames) {
   const owned = collectOwned(mf);
   const stats = { removed: 0, retained: [] };
   const removedPaths = [];
-  const prefix = installPath + sep;
+  const norm = (p) => (isWindows ? p.toLowerCase() : p);
+  const prefix = norm(installPath + sep);
   for (const entry of owned) {
-    if (!entry.dest || !entry.dest.startsWith(prefix)) continue;
-    const relSkill = entry.dest.slice(prefix.length).split(sep)[0];
+    if (!entry.dest || !norm(entry.dest).startsWith(prefix)) continue;
+    const relSkill = entry.dest.slice((installPath + sep).length).split(sep)[0];
     if (!deprecatedNames.has(relSkill)) continue;
     if (dryRun) {
       console.log(`  [dry-run] prune deprecated owned entry: ${entry.dest}`);
@@ -579,6 +590,17 @@ function collectOwned(mf) {
   return [...byDest.values()];
 }
 
+/** Merge harnessConfig records across all manifest generations so uninstall cleans everything it owned. */
+function collectHarnessOwned(mf) {
+  const records = [...(mf.previousGenerations || []).map((g) => g.harnessConfig), mf.harnessConfig].filter(Boolean);
+  if (records.length === 0) return null;
+  const file = records[records.length - 1].file;
+  const createdFile = records.some((r) => Boolean(r.createdFile));
+  const managedDeny = [...new Set(records.flatMap((r) => Array.isArray(r.managedDeny) ? r.managedDeny : []))];
+  const backup = [...records].reverse().find((r) => r.backup)?.backup || null;
+  return { file, createdFile, managedDeny, backup };
+}
+
 function linkExists(p) {
   try {
     lstatSync(p);
@@ -588,9 +610,22 @@ function linkExists(p) {
   }
 }
 
+function isSymlinkPath(p) {
+  try {
+    return lstatSync(p).isSymbolicLink();
+  } catch {
+    return false;
+  }
+}
+
 function removeFileOwned(entry, stats, action) {
   if (entry.kind === "symlink") {
     if (!linkExists(entry.dest)) return;
+    if (!isSymlinkPath(entry.dest)) {
+      stats.retained.push(entry.dest);
+      console.log(`  🔒 retained (symlink replaced by real file/directory): ${entry.dest}`);
+      return;
+    }
     rmSync(entry.dest, { force: true, recursive: true });
     stats.removed++;
     console.log(`  🗑️  ${action} symlink: ${entry.dest}`);
@@ -618,10 +653,12 @@ function pruneEmptyDirs(dirs) {
 }
 
 function parentDirsOf(filePaths, stopAt) {
+  const norm = (p) => (isWindows ? p.toLowerCase() : p);
+  const stopNorm = norm(stopAt);
   const dirs = [];
   for (const p of filePaths) {
     let d = dirname(p);
-    while (d.startsWith(stopAt) && d !== stopAt && d.length > stopAt.length) {
+    while (norm(d).startsWith(stopNorm) && norm(d) !== stopNorm && d.length > stopAt.length) {
       dirs.push(d);
       d = dirname(d);
     }
@@ -689,7 +726,11 @@ function cmdUninstall() {
   let kernelCleanupFailed = false;
   let harnessCleanupFailed = false;
   const kernelUnion = collectKernelOwned(mf);
-  if (kernelUnion.length || (mf.kernel && mf.kernel.gitignore)) {
+  const harnessOwned = collectHarnessOwned(mf);
+  const hadGitignoreAny = [...(mf.previousGenerations || []), mf].some(
+    (g) => g && ((g.kernel && g.kernel.gitignore) || (g.harnessConfig && g.harnessConfig.gitignore))
+  );
+  if (kernelUnion.length || hadGitignoreAny) {
     const kStats = removeKernel(LIFECYCLE_ROOT, { files: kernelUnion });
     const giCreatedAny = [...(mf.previousGenerations || []).map((g) => g.kernel), mf.kernel].some(
       (k) => k && k.gitignore && k.gitignore.created
@@ -703,8 +744,8 @@ function cmdUninstall() {
     );
     if (kStats.retained.length) for (const f of kStats.retained) console.log(`   🔒 retained kernel block: ${f}`);
   }
-  if (mf.harnessConfig) {
-    const hRes = removeHarnessConfig({ target: LIFECYCLE_ROOT, record: mf.harnessConfig });
+  if (harnessOwned) {
+    const hRes = removeHarnessConfig({ target: LIFECYCLE_ROOT, record: harnessOwned });
     harnessCleanupFailed = Boolean(hRes.failed);
     console.log(`🛡️  harness config: ${hRes.status} — ${hRes.message}`);
   }
@@ -757,7 +798,23 @@ function cmdRollback() {
       continue;
     }
     if (e.kind === "symlink") {
-      if (linkExists(e.dest)) rmSync(e.dest, { force: true, recursive: true });
+      if (e.prevState !== "new") {
+        // An overwritten symlink points to a previously existing link; re-create it to src if missing/replaced.
+        if (linkExists(e.dest) && !isSymlinkPath(e.dest)) {
+          stats.retained.push(e.dest);
+          console.log(`  🔒 retained (symlink replaced by real file/directory): ${e.dest}`);
+        } else {
+          stats.restored++;
+        }
+        continue;
+      }
+      if (!linkExists(e.dest)) continue;
+      if (!isSymlinkPath(e.dest)) {
+        stats.retained.push(e.dest);
+        console.log(`  🔒 retained (symlink replaced by real file/directory): ${e.dest}`);
+        continue;
+      }
+      rmSync(e.dest, { force: true, recursive: true });
       stats.removed++;
       continue;
     }
@@ -823,6 +880,8 @@ function cmdRollback() {
     mf.ts = prev.ts;
     mf.tool = prev.tool;
     if (prev.mode) mf.mode = prev.mode; // restored generation keeps its own install mode
+    if (prev.tier) mf.tier = prev.tier;
+    else delete mf.tier;
     mf.entries = prev.entries;
     mf.kernel = prev.kernel || null;
     mf.harnessConfig = prev.harnessConfig || null;
@@ -830,6 +889,7 @@ function cmdRollback() {
     mf.generation = 0;
     mf.ts = null;
     mf.tool = null;
+    delete mf.tier;
     mf.entries = [];
     mf.kernel = null;
     mf.harnessConfig = null;
@@ -855,7 +915,7 @@ function fixSharedImports(skillDestDir) {
   function walk(dir, depth) {
     const fromPrefix = "../".repeat(3 + depth) + "_shared/";
     const toPrefix = "../".repeat(2 + depth) + "_shared/";
-    const escapedFrom = fromPrefix.replace(/\//g, "\\/");
+    const escapedFrom = fromPrefix.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
     const specRe = new RegExp(`((?:from\\s+|import\\s+|import\\s*\\(\\s*|require\\s*\\(\\s*)(["']))${escapedFrom}`, "g");
     for (const e of readdirSync(dir, { withFileTypes: true })) {
       const p = join(dir, e.name);
@@ -982,8 +1042,15 @@ function main() {
 
   const deprecatedNames = skipDeprecated && pruneDeprecated ? collectDeprecatedNames(CATALOG_ROOT) : new Set();
 
+  const seenInstallPaths = new Set();
   for (const agent of filtered) {
     const installPath = target ? agent.projectInstallPath(target) : agent.globalInstallPath(home);
+    const normInstallPath = isWindows ? installPath.toLowerCase() : installPath;
+    if (seenInstallPaths.has(normInstallPath)) {
+      console.log(`\n→ ${agent.name}${target ? ` (project: ${target})` : " (global)"} — shares ${installPath} (already handled)`);
+      continue;
+    }
+    seenInstallPaths.add(normInstallPath);
     console.log(`\n→ ${agent.name}${target ? ` (project: ${target})` : " (global)"}`);
     console.log(`  target: ${installPath}`);
 
@@ -991,16 +1058,18 @@ function main() {
       pruneOwnedDeprecated(installPath, currentMf, deprecatedNames);
     }
 
-    if (!dryRun && !existsSync(dirname(installPath))) {
+    if (!dryRun && !existsSync(installPath)) {
       try {
-        mkdirSync(dirname(installPath), { recursive: true });
-        console.log(`  📁 created parent: ${dirname(installPath)}`);
+        mkdirSync(installPath, { recursive: true });
+        console.log(`  📁 created dir: ${installPath}`);
       } catch (err) {
-        console.error(`  ❌ cannot create parent: ${err.message}`);
+        console.error(`  ❌ cannot create dir: ${err.message}`);
         continue;
       }
     }
 
+    let copiedAny = !useSymlink;
+    const beforeLen = entriesAcc.length;
     for (const skillDir of skills) {
       try {
         installSkill(skillDir, installPath, nextGen, entriesAcc);
@@ -1008,12 +1077,18 @@ function main() {
         console.error(`  ❌ ${basename(skillDir)}: ${err.message}`);
       }
     }
+    for (let k = beforeLen; k < entriesAcc.length; k++) {
+      if (entriesAcc[k].kind !== "symlink") {
+        copiedAny = true;
+        break;
+      }
+    }
 
     if (dryRun && !verbose) {
       console.log(`  [dry-run] planned: ${skills.length} skill(s) (${useSymlink ? "symlink" : "copy"})${!useSymlink ? " + _shared" : ""}`);
     }
 
-    if (!useSymlink) {
+    if (copiedAny) {
       const sharedSrc = join(CATALOG_ROOT, "_shared");
       if (existsSync(sharedSrc)) {
         const sharedDest = join(installPath, "_shared");
@@ -1119,7 +1194,8 @@ function verifyActivation(target, injectResults, dryRun) {
     harnessConfigRecord = dryRun ? null : hRes.record;
     console.log(`\n🛡️  Harness config [${hRes.status}]${dryRun ? " (dry-run)" : ""}: ${hRes.message}`);
     if (!dryRun && (hRes.status === "created" || hRes.status === "updated")) {
-      guardGitignore({ root: target, skillDirs: [HARNESS_SETTINGS_REL], dryRun: false });
+      const giH = guardGitignore({ root: target, skillDirs: [], fileEntries: [HARNESS_SETTINGS_REL], dryRun: false });
+      if (harnessConfigRecord) harnessConfigRecord.gitignore = giH;
     }
   } else if (emitHarness && !target) {
     console.log(`\n🛡️  Harness config skipped (global install; pass --target <dir> to apply locally).`);

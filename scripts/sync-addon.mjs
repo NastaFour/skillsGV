@@ -191,11 +191,13 @@ function expectedMirrorBuffer(rel, canonicalFull) {
   const normRel = rel.split("\\").join("/");
   const raw = readFileSync(canonicalFull);
   if (/^scripts\/.*\.(?:mjs|js|cjs)$/i.test(normRel)) {
+    const depth = Math.max(0, normRel.split("/").length - 2);
+    const fromPrefix = "../".repeat(3 + depth) + "_shared/";
+    const toPrefix = "../".repeat(2 + depth) + "_shared/";
+    const escapedFrom = fromPrefix.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    const specRe = new RegExp(`((?:from\\s+|import\\s+|import\\s*\\(\\s*|require\\s*\\(\\s*)(["']))${escapedFrom}`, "g");
     const text = raw.toString("utf8");
-    const rewritten = text.replace(
-      /((?:from\s+|import\s+|import\s*\(\s*|require\s*\(\s*)(["']))\.\.\/\.\.\/\.\.\/_shared\//g,
-      "$1../../_shared/"
-    );
+    const rewritten = text.replace(specRe, `$1${toPrefix}`);
     if (rewritten !== text) {
       return Buffer.from(rewritten, "utf8");
     }
@@ -459,8 +461,15 @@ export function runCli(argv = process.argv.slice(2)) {
     if (a === "--check") mode = "check";
     else if (a === "--write") mode = "write";
     else if (a === "--json") jsonOut = true;
-    else if (a === "--catalog") catalogRoot = resolve(argv[++i]);
-    else if (a === "--mirror") mirrorRoot = resolve(argv[++i]);
+    else if (a === "--catalog") {
+      const val = argv[++i];
+      if (!val || val.startsWith("-")) { console.error("[sync-addon] ERROR: --catalog requires a path"); return 2; }
+      catalogRoot = resolve(val);
+    } else if (a === "--mirror") {
+      const val = argv[++i];
+      if (!val || val.startsWith("-")) { console.error("[sync-addon] ERROR: --mirror requires a path"); return 2; }
+      mirrorRoot = resolve(val);
+    }
     else if (a === "--help" || a === "-h") {
       printHelp();
       return 0;
