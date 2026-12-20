@@ -1,12 +1,12 @@
 <!--
   bootstrap-kernel-minimal.md — always-on kernel template (harness WITH gentle-ai active).
-  Gentle-AI 5.3.0 already injects ODD/memory/persona into the system prompt; duplicating
+  Gentle-AI 5.3.1 already injects ODD/memory/persona into the system prompt; duplicating
   process rules here creates competing instructions. Add only skillsGV-specific gates.
 -->
 <!-- skillsGV:kernel:start -->
-## skillsGV — Skill Catalog Overlay (Gentle-AI 5.3.0)
+## skillsGV — Skill Catalog Overlay (Gentle-AI 5.3.1)
 
-`skillsGV` is installed alongside `Gentle-AI 5.3.0` (`ODD` remains owned by the system prompt).
+`skillsGV` is installed alongside `Gentle-AI 5.3.1` (`ODD` remains owned by the system prompt).
 
 - **Skill Discovery**: Route `<= 5` relevant skills via `skill-router.mjs` or `.atl/skill-registry.md`; read only those `SKILL.md` files.
 - **Deterministic Gates**: UI -> `design-driven` (missing product/software spec + plain-language 3-option pitch on greenfield -> `DESIGN_SYSTEM.md` -> `verify-frontend-gates.mjs`; optional `chrome-devtools-mcp`). Backend -> `backend-driven` (`verify-backend-gates.mjs`).

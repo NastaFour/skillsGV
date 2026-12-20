@@ -22,6 +22,7 @@ escribís código.
    el resto está registrado como aceptado o rechazado.
 4. **DoD**: la Definition of Done del cambio se cumple (tests, build, lint, docs
    según corresponda).
+5. **Citas de líneas (`v5.3.1`)**: verificá tanto citas puntuales (`archivo:12`) como rangos (`archivo:12-20`) contra el diff o árbol congelado antes de darlas por válidas.
 
 ## Veredicto
 

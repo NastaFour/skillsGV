@@ -4,7 +4,7 @@
   and leans on explicit checklists and single-command deterministic wrappers.
 -->
 <!-- skillsGV:kernel:start -->
-## skillsGV — Small-Model Strict-Floor Kernel (Gentle-AI 5.3.0)
+## skillsGV — Small-Model Strict-Floor Kernel (Gentle-AI 5.3.1)
 
 This repository uses the `small` model-tier preset: follow exact checklists and deterministic CLI gates.
 
