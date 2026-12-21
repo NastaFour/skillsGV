@@ -166,7 +166,7 @@ function runBuiltinChecks(rootDir, files) {
 
       // 1. Raw SQL string interpolation or concatenation (single-line)
       const sqlCallTpl = /\.(?:query|execute|\$queryRawUnsafe|\$executeRawUnsafe|raw)\s*\(\s*`[^`]*\$\{[^}]+\}/.test(line);
-      const sqlVerbConcat = /\b(?:SELECT|INSERT|UPDATE|DELETE)\b[\s\S]*?(?:\$\{[^}]+\}|\+\s*(?:req\.|params\.|query\.|body\.|args\.|input\.|\w+Id\b))/i.test(line);
+      const sqlVerbConcat = /\b(?:SELECT\s+[\s\S]*?\s+FROM|INSERT\s+INTO|UPDATE\s+\w+\s+SET|DELETE\s+FROM)\b[\s\S]*?(?:\$\{[^}]+\}|\+\s*(?:req\.|params\.|query\.|body\.|args\.|input\.|\w+Id\b))/i.test(line);
       const safePlaceholder = /\$\d+|\?\s*,|\?\s*\)/.test(line) && !/\$\{/.test(line) && !/\+\s*(?:req\.|params\.|query\.|body\.)/.test(line);
       if ((sqlCallTpl || (sqlVerbConcat && !safePlaceholder))) {
         flaggedSqlLines.add(lineNo);
@@ -332,6 +332,7 @@ export async function probeLiveBackend(liveUrl) {
   try {
     const preflight = await fetch(liveUrl, {
       method: "OPTIONS",
+      signal: AbortSignal.timeout(10_000),
       headers: {
         Origin: "https://evil.example.com",
         "Access-Control-Request-Method": "POST",
@@ -347,7 +348,7 @@ export async function probeLiveBackend(liveUrl) {
       });
     }
 
-    const getRes = await fetch(liveUrl, { method: "GET" });
+    const getRes = await fetch(liveUrl, { method: "GET", signal: AbortSignal.timeout(10_000) });
     if (getRes.status >= 500) {
       issues.push({
         severity: "error",

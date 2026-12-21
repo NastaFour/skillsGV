@@ -47,7 +47,7 @@
  */
 import { createHash, randomUUID } from "node:crypto";
 import {
-  closeSync, existsSync, fsyncSync, mkdirSync, openSync, readFileSync,
+  closeSync, existsSync, fstatSync, fsyncSync, mkdirSync, openSync, readFileSync,
   renameSync, statSync, truncateSync, unlinkSync, writeFileSync, writeSync,
 } from "node:fs";
 import { hostname } from "node:os";
@@ -84,8 +84,17 @@ function parseArgs(argv) {
     else if (a === "--change") opts.change = argv[++i];
     else if (a === "--unit") opts.unit = argv[++i];
     else if (a === "--evidence") opts.evidence = argv[++i];
-    else if (a === "--wait") opts.waitMs = Number(argv[++i]);
-    else if (a === "--stale-timeout") opts.staleMs = Number(argv[++i]);
+    else if (a === "--wait") {
+      const val = argv[++i];
+      const n = Number(val);
+      if (val === undefined || Number.isNaN(n) || n < 0) throw new JournalError(2, `--wait requires a non-negative number (got "${val}")`);
+      opts.waitMs = n;
+    } else if (a === "--stale-timeout") {
+      const val = argv[++i];
+      const n = Number(val);
+      if (val === undefined || Number.isNaN(n) || n <= 0) throw new JournalError(2, `--stale-timeout requires a positive number (got "${val}")`);
+      opts.staleMs = n;
+    }
     else if (a === "--json") opts.json = true;
     else if (a === "--help" || a === "-h") opts.help = true;
     else opts._.push(a);
@@ -154,7 +163,18 @@ function readLockToken(lockPath) {
  * lockless next to an interloper, i.e. two concurrent writers.
  */
 export function restoreDisplacedLock(paths, stealPath) {
-  const displaced = readFileSync(stealPath);
+  let displaced;
+  try {
+    displaced = readFileSync(stealPath);
+  } catch (err) {
+    if (
+      err.code === "ENOENT" ||
+      (process.platform === "win32" && (err.code === "EPERM" || err.code === "EACCES"))
+    ) {
+      return false; // already deleted by its legitimate owner (e.g. Windows NTFS handle-delete race)
+    }
+    throw err;
+  }
   for (let attempt = 1; attempt <= LOCK_RESTORE_ATTEMPTS; attempt++) {
     let fd;
     try {
@@ -170,16 +190,24 @@ export function restoreDisplacedLock(paths, stealPath) {
       sleepSync(POLL_MS);
       continue;
     }
+    let writeErr = null;
     try {
       writeSync(fd, displaced);
       fsyncSync(fd);
     } catch (err) {
-      try { unlinkSync(paths.lockPath); } catch { /* best effort: drop our partial restore */ }
-      throw err;
+      writeErr = err;
     } finally {
       closeSync(fd);
     }
-    unlinkSync(stealPath); // canonical slot holds the original bytes again
+    if (writeErr) {
+      try { unlinkSync(paths.lockPath); } catch { /* best effort: drop our partial restore */ }
+      throw writeErr;
+    }
+    try {
+      unlinkSync(stealPath); // canonical slot holds the original bytes again
+    } catch (err) {
+      if (err.code !== "ENOENT") throw err;
+    }
     return true;
   }
 }
@@ -203,10 +231,49 @@ export function restoreDisplacedLock(paths, stealPath) {
  * blindly removed; it fails closed with exit 3 so a live writer's lock can
  * never be mistaken for an orphan.
  */
-function recoverOrphanLock(paths, staleMs) {
+/**
+ * Read mtimeMs and parsed token from the exact same inode via one open fd,
+ * closing before returning so Windows never hits EBUSY on a subsequent rename.
+ */
+function readLockSnapshot(lockPath) {
+  let fd;
+  try {
+    fd = openSync(lockPath, "r");
+  } catch (err) {
+    if (
+      err.code === "ENOENT" ||
+      (process.platform === "win32" && (err.code === "EPERM" || err.code === "EACCES"))
+    ) {
+      return { missing: true, mtimeMs: 0, token: null };
+    }
+    throw err;
+  }
+  try {
+    const st = fstatSync(fd);
+    let token = null;
+    try {
+      const parsed = JSON.parse(readFileSync(fd, "utf8"));
+      token = typeof parsed.token === "string" ? parsed.token : null;
+    } catch {
+      token = null;
+    }
+    return { missing: false, mtimeMs: st.mtimeMs, token };
+  } finally {
+    closeSync(fd);
+  }
+}
+
+export function recoverOrphanLock(paths, staleMs) {
   emit(`recovering orphan lock older than ${staleMs} ms: ${paths.lockPath}`);
-  const staleToken = readLockToken(paths.lockPath);
-  if (!staleToken) {
+  const snap = readLockSnapshot(paths.lockPath);
+  if (snap.missing) {
+    return false; // stale lock vanished before we could read it -> retry loop with --wait
+  }
+  if (Date.now() - snap.mtimeMs <= staleMs) {
+    return false; // already replaced by a fresh live lock -> never rename or steal it
+  }
+  if (!snap.token) {
+    if (!existsSync(paths.lockPath)) return false;
     throw new JournalError(3, `orphan lock has no readable token; remove it manually after checking no writer is active: ${paths.lockPath}`);
   }
   const stealPath = `${paths.lockPath}.steal-${randomUUID()}`;
@@ -218,35 +285,51 @@ function recoverOrphanLock(paths, staleMs) {
     }
     throw err;
   }
-  if (readLockToken(stealPath) !== staleToken) {
-    // We displaced a lock that was NOT the stale one we inspected: it belongs
-    // to a live writer. Restore it (best effort), then back off as contention
-    // either way — never take ownership on top of a displaced live writer.
+  const stolen = readLockSnapshot(stealPath);
+  if (stolen.missing) {
+    // On Windows NTFS, an owner's unlinkSync handle opened before our renameSync
+    // deletes stealPath out from under us (STATUS_DELETE_PENDING / ENOENT).
+    return false;
+  }
+  if (stolen.token !== snap.token || Date.now() - stolen.mtimeMs <= staleMs) {
+    // We displaced a lock that was NOT the stale one we inspected (or a fresh
+    // lock slipped in between readLockSnapshot and renameSync): restore it and
+    // back off as contention — never take ownership on top of a live writer.
     restoreDisplacedLock(paths, stealPath);
     throw new JournalError(3, `lost orphan-lock recovery race at ${paths.lockPath} (use --wait <ms>)`);
   }
-  unlinkSync(stealPath); // stale lock legitimately disposed of
+  try {
+    unlinkSync(stealPath); // stale lock legitimately disposed of
+  } catch (err) {
+    if (err.code !== "ENOENT") throw err;
+  }
   return true;
 }
 
 function acquireLock(paths, { waitMs = 0, staleMs = DEFAULT_STALE_MS } = {}) {
-  const deadline = Date.now() + Math.max(0, waitMs);
+  const safeWait = Number.isFinite(waitMs) && waitMs > 0 ? waitMs : 0;
+  const deadline = Date.now() + safeWait;
   for (;;) {
     try {
       // Exclusive creation ("wx"): the second concurrent writer gets EEXIST.
+      const token = randomUUID();
       const fd = openSync(paths.lockPath, "wx");
       try {
-        writeSync(fd, JSON.stringify({ pid: process.pid, ts: nowIso(), host: hostname(), token: randomUUID() }));
+        writeSync(fd, JSON.stringify({ pid: process.pid, ts: nowIso(), host: hostname(), token }));
         fsyncSync(fd);
       } finally {
         closeSync(fd);
       }
-      return;
+      return token;
     } catch (err) {
-      if (err.code !== "EEXIST") throw err;
+      const transientWinContention =
+        process.platform === "win32" &&
+        (err.code === "EPERM" || err.code === "EACCES") &&
+        existsSync(paths.lockPath);
+      if (err.code !== "EEXIST" && !transientWinContention) throw err;
       if (isStaleLock(paths.lockPath, staleMs)) {
-        recoverOrphanLock(paths, staleMs);
-        continue;
+        const recovered = recoverOrphanLock(paths, staleMs);
+        if (recovered) continue;
       }
       if (Date.now() >= deadline) {
         throw new JournalError(3, `journal is locked by another writer: ${paths.lockPath} (use --wait <ms>)`);
@@ -256,8 +339,12 @@ function acquireLock(paths, { waitMs = 0, staleMs = DEFAULT_STALE_MS } = {}) {
   }
 }
 
-function releaseLock(paths) {
+function releaseLock(paths, ownerToken = null) {
   try {
+    if (ownerToken) {
+      const current = readLockToken(paths.lockPath);
+      if (current !== ownerToken) return; // fail-closed: never delete empty/unreadable or another writer's live lock
+    }
     unlinkSync(paths.lockPath);
   } catch {
     /* lock already gone */
@@ -349,9 +436,14 @@ export function loadSnapshot(snapshotPath) {
 }
 
 export function persistSnapshot(paths, state) {
-  const tmp = `${paths.snapshotPath}.tmp`;
-  writeFileSync(tmp, `${JSON.stringify(state, null, 2)}\n`, "utf8");
-  renameSync(tmp, paths.snapshotPath); // atomic replace (MoveFileEx REPLACE_EXISTING)
+  const tmp = `${paths.snapshotPath}.${process.pid}-${randomUUID()}.tmp`;
+  try {
+    writeFileSync(tmp, `${JSON.stringify(state, null, 2)}\n`, "utf8");
+    renameSync(tmp, paths.snapshotPath); // atomic replace (MoveFileEx REPLACE_EXISTING)
+  } catch (err) {
+    try { unlinkSync(tmp); } catch { /* best effort cleanup */ }
+    throw err;
+  }
 }
 
 const stableStringify = (value) => {
@@ -371,8 +463,18 @@ const stableStringify = (value) => {
  *   repair=false reports issues without writing anything (used by `verify`)
  */
 export function openJournal(paths, opts = {}, { repair = true } = {}) {
-  mkdirSync(paths.dir, { recursive: true });
-  acquireLock(paths, opts);
+  let lockToken = null;
+  if (repair) {
+    mkdirSync(paths.dir, { recursive: true });
+    lockToken = acquireLock(paths, opts);
+  } else if (!existsSync(paths.dir)) {
+    return {
+      state: emptyState(opts.change),
+      issues: [{ code: "journal-dir-missing", detail: `journal directory absent: ${paths.dir}` }],
+      release: () => {},
+      record: () => { throw new JournalError(2, "cannot record on read-only verify handle"); },
+    };
+  }
   try {
     const { events, committedBytes, fragment, lastHash } = readCommittedEvents(paths.eventsPath);
     const prevHashRef = { hash: lastHash };
@@ -427,7 +529,7 @@ export function openJournal(paths, opts = {}, { repair = true } = {}) {
     return {
       state,
       issues,
-      release: () => releaseLock(paths),
+      release: () => (lockToken ? releaseLock(paths, lockToken) : undefined),
       /** Idempotent register: completed -> no-op; interrupted-retry -> legal retry. */
       record: (unitId, status = "completed", evidence = null) => {
         const existing = state.units[unitId];
@@ -444,7 +546,7 @@ export function openJournal(paths, opts = {}, { repair = true } = {}) {
       },
     };
   } catch (err) {
-    releaseLock(paths);
+    if (lockToken) releaseLock(paths, lockToken);
     throw err;
   }
 }
@@ -472,7 +574,16 @@ export function renderReport(state) {
 // --- CLI -------------------------------------------------------------------
 function parseEvidence(spec) {
   if (!spec) return null;
-  const text = spec.startsWith("@") ? readFileSync(spec.slice(1), "utf8") : spec;
+  let text;
+  if (spec.startsWith("@")) {
+    try {
+      text = readFileSync(spec.slice(1), "utf8");
+    } catch (err) {
+      throw new JournalError(2, `cannot read --evidence file: ${err.message}`);
+    }
+  } else {
+    text = spec;
+  }
   try {
     const value = JSON.parse(text);
     if (typeof value !== "object" || value === null || Array.isArray(value)) {
@@ -499,11 +610,13 @@ function runCli() {
   if (!opts.change) throw new JournalError(2, "--change <name> is required");
   if (command === "record" && !opts.unit) throw new JournalError(2, "--unit <id> is required");
 
+  // Validate --evidence BEFORE openJournal so a bad/missing file never triggers repair side effects.
+  const evidence = command === "record" ? parseEvidence(opts.evidence) : null;
   const paths = resolvePaths(opts);
   const handle = openJournal(paths, opts, { repair: command !== "verify" });
   try {
     if (command === "record") {
-      const result = handle.record(opts.unit, "completed", parseEvidence(opts.evidence));
+      const result = handle.record(opts.unit, "completed", evidence);
       console.log(JSON.stringify({ ok: true, command, unitId: opts.unit, ...result, lastSeq: handle.state.lastSeq }));
     } else if (command === "status") {
       if (opts.json) {

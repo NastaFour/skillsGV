@@ -223,13 +223,15 @@ export function evaluateVisualDiffs(diffResults, maxDiffPercent = null) {
 export async function resolvePlaywright(cwd = process.cwd()) {
   const candidates = [cwd, process.cwd(), __dirname];
   for (const base of candidates) {
-    try {
+    let exitCode = 0;
+  try {
       const req = createRequire(join(base, "package.json"));
       const resolved = req.resolve("playwright");
       const mod = await import(pathToFileURL(resolved).href);
       return mod.chromium ? mod : mod.default || null;
     } catch {
-      try {
+      let exitCode = 0;
+  try {
         const req = createRequire(join(base, "package.json"));
         const resolved = req.resolve("playwright-core");
         const mod = await import(pathToFileURL(resolved).href);
@@ -243,7 +245,8 @@ export async function resolvePlaywright(cwd = process.cwd()) {
 async function waitForHttpReady(url, timeoutMs) {
   const start = Date.now();
   while (Date.now() - start < timeoutMs) {
-    try {
+    let exitCode = 0;
+  try {
       const res = await fetch(url);
       if (res.status < 500) return true;
     } catch {}
@@ -254,11 +257,13 @@ async function waitForHttpReady(url, timeoutMs) {
 
 function killProcessTree(child) {
   if (!child || !child.pid) return;
+  let exitCode = 0;
   try {
     if (process.platform === "win32") {
       spawnSync("taskkill", ["/PID", String(child.pid), "/T", "/F"], { stdio: "ignore" });
     } else {
-      try {
+      let exitCode = 0;
+  try {
         process.kill(-child.pid, "SIGTERM");
       } catch {
         child.kill("SIGTERM");
@@ -367,7 +372,7 @@ async function collectPageMetrics(page, viewportName, viewport) {
       if (!isVisible(p)) continue;
       const ff = getComputedStyle(p).fontFamily || "";
       const txt = (p.textContent || "").trim();
-      if (txt.length > 20 && /\b(mono|courier|consolas|fira\s*code|jetbrains)\b/i.test(ff)) {
+      if (txt.length > 20 && /(?:monospace|ui-monospace|sfmono|\b(?:mono|courier|consolas|fira\s*code|jetbrains)\b)/i.test(ff)) {
         monoProseNodes.push({ selector: "p", textPreview: txt.slice(0, 60) });
       }
     }
@@ -392,6 +397,7 @@ async function computeCanvasDiffAndSheet(browser, pairs, sheetTiles) {
   const diffResults = [];
   let contactSheetB64 = null;
 
+  let exitCode = 0;
   try {
     for (const pair of pairs) {
       const beforeB64 = readFileSync(pair.beforePath).toString("base64");
@@ -525,15 +531,15 @@ async function main() {
 
   for (let i = 0; i < args.length; i++) {
     const a = args[i];
-    if (a === "--url") url = args[++i];
-    else if (a === "--before-url") beforeUrl = args[++i];
-    else if (a === "--cmd") cmd = args[++i];
-    else if (a === "--port") port = Number(args[++i]);
-    else if (a === "--mode") mode = args[++i];
-    else if (a === "--outDir") outDir = args[++i];
-    else if (a === "--viewports") viewports = args[++i].split(",").map((s) => s.trim()).filter(Boolean);
-    else if (a === "--themes") themes = args[++i].split(",").map((s) => s.trim()).filter(Boolean);
-    else if (a === "--ready-timeout") readyTimeout = Number(args[++i]);
+    if (a === "--url") { const v = args[++i]; if (!v) usageError("missing value for --url"); url = v; }
+    else if (a === "--before-url") { const v = args[++i]; if (!v) usageError("missing value for --before-url"); beforeUrl = v; }
+    else if (a === "--cmd") { const v = args[++i]; if (!v) usageError("missing value for --cmd"); cmd = v; }
+    else if (a === "--port") { const v = args[++i]; const n = Number(v); if (!v || Number.isNaN(n)) usageError("--port requires a number"); port = n; }
+    else if (a === "--mode") { const v = args[++i]; if (!v) usageError("missing value for --mode"); mode = v; }
+    else if (a === "--outDir") { const v = args[++i]; if (!v) usageError("missing value for --outDir"); outDir = v; }
+    else if (a === "--viewports") { const v = args[++i]; if (!v) usageError("missing value for --viewports"); viewports = v.split(",").map((s) => s.trim()).filter(Boolean); }
+    else if (a === "--themes") { const v = args[++i]; if (!v) usageError("missing value for --themes"); themes = v.split(",").map((s) => s.trim()).filter(Boolean); }
+    else if (a === "--ready-timeout") { const v = args[++i]; const n = Number(v); if (!v || Number.isNaN(n) || n <= 0) usageError("--ready-timeout requires a positive number"); readyTimeout = n; }
     else if (a === "--max-diff-percent") {
       maxDiffPercent = Number(args[++i]);
       if (Number.isNaN(maxDiffPercent) || maxDiffPercent < 0) usageError("--max-diff-percent requires a non-negative number");
@@ -584,6 +590,7 @@ async function main() {
   const currentDir = join(resolvedOut, "current");
   const diffDir = join(resolvedOut, "diff");
 
+  let exitCode = 0;
   try {
     if (cmd) {
       serverProc = spawn(cmd, { shell: true, stdio: "ignore", detached: process.platform !== "win32" });
@@ -621,7 +628,8 @@ async function main() {
           if (msg.type() === "error") consoleErrors.push(msg.text());
         });
 
-        try {
+        let exitCode = 0;
+  try {
           await page.goto(url, { waitUntil: "networkidle", timeout: readyTimeout });
           await page.evaluate(() => document.fonts?.ready);
           const metrics = await collectPageMetrics(page, label, vp);
@@ -630,7 +638,7 @@ async function main() {
           allIssues.push(...evalRes.issues);
 
           const targetPath = join(effectiveMode === "capture" ? baselineDir : currentDir, `${label}.png`);
-          await page.screenshot({ path: targetPath, animations: "disabled", fullPage: false });
+          await page.screenshot({ path: targetPath, animations: "disabled", fullPage: true });
           sheetTiles.push({ label, path: targetPath });
 
           if (effectiveMode === "diff") {
@@ -640,7 +648,7 @@ async function main() {
               await bPage.goto(beforeUrl, { waitUntil: "networkidle", timeout: readyTimeout });
               await bPage.evaluate(() => document.fonts?.ready);
               mkdirSync(baselineDir, { recursive: true });
-              await bPage.screenshot({ path: beforePath, animations: "disabled", fullPage: false });
+              await bPage.screenshot({ path: beforePath, animations: "disabled", fullPage: true });
               await bPage.close();
             }
             if (existsSync(beforePath)) {
@@ -651,6 +659,14 @@ async function main() {
           await context.close();
         }
       }
+    }
+
+    if (effectiveMode === "diff" && diffPairs.length === 0) {
+      allIssues.push({
+        severity: "error",
+        check: "missing-baseline",
+        msg: `No baseline screenshots found in ${baselineDir} for --mode diff. Run --mode capture first or pass --before-url.`,
+      });
     }
 
     const { diffResults, contactSheetB64 } = await computeCanvasDiffAndSheet(browser, diffPairs, sheetTiles);
@@ -683,11 +699,12 @@ async function main() {
         console.log(`   Diff [${d.label}]: ${d.changedPercent}% changed (${d.changedPixels} px) -> ${d.diffPath}`);
       }
     }
-    process.exit(errors > 0 ? 1 : 0);
+    exitCode = errors > 0 ? 1 : 0;
   } finally {
     if (browser) await browser.close().catch(() => {});
     killProcessTree(serverProc);
   }
+  process.exit(exitCode);
 }
 
 if (isCliEntry) {

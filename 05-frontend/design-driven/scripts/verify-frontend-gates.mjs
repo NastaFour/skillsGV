@@ -21,7 +21,7 @@ import { fileURLToPath } from "node:url";
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const IGNORED_DIRS = new Set(["node_modules", ".git", "dist", "build", "out", "coverage", ".ui-diff"]);
-const CODE_EXTS = new Set([".ts", ".tsx", ".js", ".jsx", ".css", ".vue", ".svelte", ".astro"]);
+const CODE_EXTS = new Set([".ts", ".tsx", ".js", ".jsx", ".css", ".vue", ".svelte", ".astro", ".html"]);
 const TOKEN_FILE_RE = /(?:^|[\\/])(?:tokens?|themes?|variables|design-tokens)(?:[-_.][a-z0-9]+)*\.(?:css|scss|ts|js|json)$/i;
 
 function printHelp() {
@@ -82,6 +82,10 @@ function detectStackSignals(webDir, srcDir) {
   }
   const deps = { ...(pkg?.dependencies || {}), ...(pkg?.devDependencies || {}) };
   const files = walkCodeFiles(srcDir);
+  const rootIndexHtml = join(webDir, "index.html");
+  if (existsSync(rootIndexHtml) && !files.includes(rootIndexHtml)) {
+    files.push(rootIndexHtml);
+  }
   let hasUseForm = false;
   let hasRouter = false;
   let hasScrollApi = false;
@@ -250,7 +254,7 @@ function runV4StaticChecks(srcDir, files, signals) {
         });
       }
 
-      if (/<meta\b[^>]*name=["']viewport["'][^>]*>/i.test(line) && /(?:maximum-scale\s*=\s*1(?:\.0)?\b|user-scalable\s*=\s*no)/i.test(line)) {
+      if (/<meta\b[^>]*name=["']viewport["'][^>]*>/i.test(line) && /(?:maximum-scale\s*=\s*1(?:\.0)?(?![\d.])|user-scalable\s*=\s*no)/i.test(line)) {
         findings.push({
           severity: "error",
           check: "zoom-disabled-viewport",

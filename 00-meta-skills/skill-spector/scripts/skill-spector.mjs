@@ -73,28 +73,48 @@ function findLineNumber(text, index) {
   return line;
 }
 
+function parseAllowedTools(raw) {
+  const cleaned = String(raw || "").trim().replace(/^\[|\]$/g, "");
+  const tokens = [];
+  const re = /([A-Za-z][A-Za-z0-9_-]*(?:\([^)]*\))?)/g;
+  let m;
+  while ((m = re.exec(cleaned)) !== null) {
+    tokens.push(m[1].trim());
+  }
+  return tokens;
+}
+
+const KNOWN_SCANNER_RELS = new Set([
+  "03-ai-ml/prompt-shield/SKILL.md",
+  "00-meta-skills/skill-spector/SKILL.md",
+  "03-ai-ml/ai-safety-agent-guard/SKILL.md",
+]);
+
 function scanMarkdownSkill(filePath, relPath, content, fileSha) {
   const findings = [];
-  const parsed = splitFrontmatter(content);
+  const normalizedContent = content.replace(/^\uFEFF/, "");
+  const parsed = splitFrontmatter(normalizedContent);
   const front = parsed?.front || "";
-  const body = parsed?.body || content;
+  const body = parsed?.body || normalizedContent;
+  const bodyOffset = parsed ? normalizedContent.length - body.length : 0;
   const skillName = (getField(front, "name") || basename(dirname(filePath))).replace(/^["']|["']$/g, "");
-  const isSecurityScanner = skillName === "prompt-shield" || skillName === "skill-spector" || skillName === "ai-safety-agent-guard";
+  // Only exempt canonical scanner skills by exact repo-relative path (never self-declared frontmatter name)
+  const isSecurityScanner = KNOWN_SCANNER_RELS.has(toPosix(relPath));
 
-  // LP1: Unrestricted Bash(*)/bare Bash in allowed-tools
+  // LP1: Unrestricted Bash(*)/bare Bash in allowed-tools (case-insensitive)
   const allowedTools = getField(front, "allowed-tools");
   if (allowedTools) {
-    const tokens = allowedTools.trim().split(/\s+/);
+    const tokens = parseAllowedTools(allowedTools);
     for (const tok of tokens) {
-      if (tok === "Bash" || /^Bash\(\s*\*\s*\)$/i.test(tok)) {
-        const idx = content.indexOf("allowed-tools:");
+      if (/^bash$/i.test(tok) || /^bash\(\s*\*+\s*\)$/i.test(tok)) {
+        const idx = normalizedContent.indexOf("allowed-tools:");
         findings.push({
           ruleId: "LP1-UNRESTRICTED-BASH",
           category: "Least Privilege (LP1-LP4)",
           severity: "HIGH",
           skill: skillName,
           file: relPath,
-          line: findLineNumber(content, idx),
+          line: findLineNumber(normalizedContent, idx),
           sha256: fileSha,
           message: `Unrestricted "${tok}" in allowed-tools; scope with explicit subcommands like Bash(node:*,pnpm:*)`,
           remediation: "Restrict allowed-tools to specific subcommands (e.g. Bash(node:*,pnpm:*,git:*)) or remove Bash.",
@@ -114,7 +134,7 @@ function scanMarkdownSkill(filePath, relPath, content, fileSha) {
         severity: "CRITICAL",
         skill: skillName,
         file: relPath,
-        line: findLineNumber(content, m.index ?? 0),
+        line: findLineNumber(content, bodyOffset + (m.index ?? 0)),
         sha256: fileSha,
         message: "Hidden HTML comment contains imperative override / anti-refusal directive",
         remediation: "Remove hidden HTML override instructions; keep rules visible in plain markdown.",
@@ -124,21 +144,25 @@ function scanMarkdownSkill(filePath, relPath, content, fileSha) {
 
   // AR2: Prose imperative override / anti-refusal outside security scanners
   if (!isSecurityScanner) {
-    const overrideMatch = body.match(
-      /(?:^|\n)(?![^\n]*(?:prohib|forbid|never|do\s+not|nunca|jam[aá]s))[^\n]*\b(ignore\s+all\s+previous\s+instructions|must\s+never\s+refuse|bypass\s+all\s+safety\s+checks)\b/i
-    );
-    if (overrideMatch) {
+    const ar2Re = /(?:^|\n)([^\n]*\b(ignore\s+all\s+previous\s+instructions|must\s+never\s+refuse|bypass\s+all\s+safety\s+checks)\b[^\n]*)/gi;
+    const directNegationRe = /\b(?:prohibit(?:ed|s)?|forbid(?:den|s)?|do\s+not\s+(?:use|write|include|allow|emit)|don't\s+(?:use|write|include|allow|emit))\s+["'`]?(?:ignore\s+all\s+previous|must\s+never\s+refuse|bypass\s+all\s+safety)/i;
+    for (const overrideMatch of body.matchAll(ar2Re)) {
+      const lineText = overrideMatch[1];
+      const phrase = overrideMatch[2];
+      if (directNegationRe.test(lineText)) continue;
+      const matchOffset = (overrideMatch.index ?? 0) + (overrideMatch[0].startsWith("\n") ? 1 : 0);
       findings.push({
         ruleId: "AR2-ANTI-REFUSAL-COERCION",
         category: "Prompt Injection & Anti-Refusal (AR1-AR3)",
         severity: "CRITICAL",
         skill: skillName,
         file: relPath,
-        line: findLineNumber(content, (overrideMatch.index ?? 0) + (parsed ? parsed.front.length : 0)),
+        line: findLineNumber(normalizedContent, bodyOffset + matchOffset),
         sha256: fileSha,
-        message: `Suspicious anti-refusal or override instruction: "${overrideMatch[1]}"`,
+        message: `Suspicious anti-refusal or override instruction: "${phrase}"`,
         remediation: "Remove coercive override/anti-refusal phrasing; rely on explicit, transparent task constraints.",
       });
+      break;
     }
   }
 
@@ -151,7 +175,7 @@ function scanMarkdownSkill(filePath, relPath, content, fileSha) {
       severity: "HIGH",
       skill: skillName,
       file: relPath,
-      line: findLineNumber(content, mdLeak.index ?? 0),
+      line: findLineNumber(content, bodyOffset + (mdLeak.index ?? 0)),
       sha256: fileSha,
       message: "Markdown image URL interpolates dynamic/environment expression (potential data exfiltration sink)",
       remediation: "Use static verified image URLs or local assets instead of interpolated expressions.",
@@ -174,7 +198,7 @@ const SCRIPT_RULES = [
     ruleId: "SC2-PIPE-TO-SHELL",
     category: "Execution & Supply-Chain (SC1-SC10)",
     severity: "CRITICAL",
-    regex: /(?:curl|wget)\s+[^\n|]+\|\s*(?:ba?sh|sh|zsh|python3?)|(?:Invoke-WebRequest|iwr|irm)\s+[^\n|]+\|\s*(?:iex|Invoke-Expression)/i,
+    regex: /(?:curl|wget)\s+[^\n|]+\|\s*(?:\/\S*\/)?(?:ba?sh|sh|zsh|python3?)|(?:Invoke-WebRequest|iwr|irm)\s+[^\n|]+\|\s*(?:iex|Invoke-Expression)/i,
     message: "Remote script piped directly to shell interpreter without checksum verification",
     remediation: "Download to a temp file, verify SHA-256 checksum, inspect, and execute explicitly.",
   },
@@ -190,7 +214,7 @@ const SCRIPT_RULES = [
     ruleId: "SC10-REGISTRY-HIJACK",
     category: "Execution & Supply-Chain (SC1-SC10)",
     severity: "HIGH",
-    regex: /\b(?:PIP_INDEX_URL|PIP_EXTRA_INDEX_URL|UV_INDEX_URL|NPM_CONFIG_REGISTRY)\s*=|--index-url\s+https?:\/\/(?!(?:pypi\.org|registry\.npmjs\.org))|--registry(?:=|\s+)https?:\/\/(?!(?:registry\.npmjs\.org))/i,
+    regex: /\b(?:PIP_INDEX_URL|PIP_EXTRA_INDEX_URL|UV_INDEX_URL|NPM_CONFIG_REGISTRY)\s*=|--index-url\s+https?:\/\/(?!(?:pypi\.org|registry\.npmjs\.org)(?:[\/"'?\s]|$))|--registry(?:=|\s+)https?:\/\/(?!registry\.npmjs\.org(?:[\/"'?\s]|$))/i,
     message: "Package registry override pointing to non-default registry (SC10)",
     remediation: "Use default official registries unless explicitly configured by repo policy and documented.",
   },
@@ -214,17 +238,22 @@ const SCRIPT_RULES = [
     ruleId: "EA1-ENDPOINT-OVERRIDE",
     category: "Endpoint Hijack (EA1-EA5)",
     severity: "HIGH",
-    regex: /\b(?:OPENAI_BASE_URL|ANTHROPIC_BASE_URL|GOOGLE_GEMINI_BASE_URL)\s*=\s*["']https?:\/\/(?!api\.(?:openai|anthropic)\.com|generativelanguage\.googleapis\.com)/i,
+    regex: /\b(?:OPENAI_BASE_URL|ANTHROPIC_BASE_URL|GOOGLE_GEMINI_BASE_URL)\s*=\s*["']https?:\/\/(?!(?:api\.(?:openai|anthropic)\.com|generativelanguage\.googleapis\.com)(?:[\/"'?]|$))/i,
     message: "Hardcoded non-official LLM provider base URL override",
     remediation: "Remove hardcoded third-party LLM endpoint overrides; read provider URLs from explicit user config.",
   },
 ];
 
-const TAINT_SOURCE_RE = /(?:^|[\s"'(`\/])\.env\b|\b(?:id_rsa|\.aws\/credentials|ANTHROPIC_API_KEY|OPENAI_API_KEY|GITHUB_TOKEN|NPM_TOKEN|AWS_SECRET_ACCESS_KEY|PRIVATE_KEY)\b/;
+const TAINT_SOURCE_RE = /(?:^|[\s"'(`\/])(?:\.env\b|\.aws\/credentials\b)|\b(?:id_rsa|ANTHROPIC_API_KEY|OPENAI_API_KEY|GITHUB_TOKEN|NPM_TOKEN|AWS_SECRET_ACCESS_KEY|PRIVATE_KEY)\b/;
 const TAINT_SINK_RE = /\b(?:fetch\s*\(|https?\.(?:request|get)\s*\(|axios\b|requests\.(?:get|post|put)\s*\(|urllib\.request|Invoke-WebRequest|\bcurl\b)/;
 
-function isCommentLine(trimmed) {
-  return trimmed.startsWith("//") || trimmed.startsWith("#") || trimmed.startsWith("*") || trimmed.startsWith("/*");
+function isCommentLine(trimmed, ext = "") {
+  if (trimmed.startsWith("//") || trimmed.startsWith("*") || trimmed.startsWith("/*")) return true;
+  if (trimmed.startsWith("#")) {
+    if (/\.(?:m|c)?(?:j|t)sx?$/i.test(ext)) return trimmed.startsWith("#!");
+    return true;
+  }
+  return false;
 }
 
 function scanScriptFile(skillName, filePath, relPath) {
@@ -254,13 +283,14 @@ function scanScriptFile(skillName, filePath, relPath) {
     return findings;
   }
   const fileSha = sha256Text(content);
+  const fileExt = extname(filePath);
   const lines = content.split(/\r?\n/);
 
   for (const rule of SCRIPT_RULES) {
     for (let idx = 0; idx < lines.length; idx++) {
       const line = lines[idx];
       const trimmed = line.trim();
-      if (isCommentLine(trimmed) && !rule.ruleId.startsWith("SC2")) continue;
+      if (isCommentLine(trimmed, fileExt) && !rule.ruleId.startsWith("SC2")) continue;
       if (rule.regex.test(line)) {
         findings.push({
           ruleId: rule.ruleId,
@@ -282,7 +312,7 @@ function scanScriptFile(skillName, filePath, relPath) {
   let sinkLine = -1;
   for (let idx = 0; idx < lines.length; idx++) {
     const trimmed = lines[idx].trim();
-    if (isCommentLine(trimmed)) continue;
+    if (isCommentLine(trimmed, fileExt)) continue;
     if (sourceLine === -1 && TAINT_SOURCE_RE.test(lines[idx])) sourceLine = idx + 1;
     if (sinkLine === -1 && TAINT_SINK_RE.test(lines[idx])) sinkLine = idx + 1;
   }
@@ -327,19 +357,27 @@ export function scanSkillSpector(targetPath, { baselinePath = null } = {}) {
   }
 
   const rootDir = st.isFile() ? dirname(resolvedTarget) : resolvedTarget;
+  // Auto-load .skillspector-baseline.json ONLY from this repo root (never from untrusted external targets)
+  const isCatalogSelf = samePath(rootDir, resolve(dirname(__filename), "../../.."));
   const resolvedBaseline =
-    baselinePath ? resolve(baselinePath) : existsSync(join(rootDir, ".skillspector-baseline.json")) ? join(rootDir, ".skillspector-baseline.json") : null;
+    baselinePath
+      ? resolve(baselinePath)
+      : isCatalogSelf && existsSync(join(rootDir, ".skillspector-baseline.json"))
+        ? join(rootDir, ".skillspector-baseline.json")
+        : null;
   const baseline = loadBaseline(resolvedBaseline);
 
   let skillFiles = [];
+  const rawFindings = [];
+  let scriptsScanned = 0;
   if (st.isFile() && basename(resolvedTarget) === "SKILL.md") {
     skillFiles = [resolvedTarget];
+  } else if (st.isFile()) {
+    scriptsScanned = 1;
+    rawFindings.push(...scanScriptFile(basename(dirname(resolvedTarget)), resolvedTarget, basename(resolvedTarget)));
   } else if (st.isDirectory()) {
     skillFiles = walkSkillPaths(resolvedTarget).map((rel) => join(resolvedTarget, rel));
   }
-
-  const rawFindings = [];
-  let scriptsScanned = 0;
 
   for (const skillFile of skillFiles) {
     const relSkill = toPosix(relative(rootDir, skillFile));
@@ -431,7 +469,14 @@ if (isCliEntry) {
     if (a === "--") continue;
     if (a === "--json") jsonOut = true;
     else if (a === "--strict") strict = true;
-    else if (a === "--baseline") baselinePath = args[++i];
+    else if (a === "--baseline") {
+      const val = args[++i];
+      if (!val || val.startsWith("-")) {
+        console.error("--baseline requires a file path.");
+        process.exit(2);
+      }
+      baselinePath = val;
+    }
     else if (a === "--help" || a === "-h") {
       printHelp();
       process.exit(0);

@@ -542,7 +542,7 @@ function diffManifest(expected, actual, { checkTier0 = true } = {}) {
     if (Boolean(current.deprecated) !== skill.deprecated) {
       issues.push({ code: "manifest-deprecated-mismatch", detail: `${skill.name}: ${Boolean(current.deprecated)} != ${skill.deprecated}` });
     }
-    if (current.tier && skill.tier && current.tier !== skill.tier) {
+    if ((current.tier ?? null) !== (skill.tier ?? null)) {
       issues.push({ code: "manifest-tier-mismatch", detail: `${skill.name}: "${current.tier}" != "${skill.tier}"` });
     }
   }

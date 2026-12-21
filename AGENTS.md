@@ -6,8 +6,8 @@ Behavioral contract for AI coding agents (Claude Code, Cursor, Gemini CLI, OpenC
 - **Layered activation**: `node install.mjs --target <repo>` injects the `skillsGV:kernel` block into auto-loaded context files (`AGENTS.md`, `GEMINI.md`, `CLAUDE.md`) and updates `.gitignore`. Opt-in `--emit-harness-config` writes universal destructive `permissions.deny` rules to `.claude/settings.local.json`.
 - **This repository**: Catalog compliant with [agentskills.io](https://agentskills.io/specification); see [`SKILLS.md`](SKILLS.md) and [`catalog.json`](catalog.json).
 
-## 2. Process: ODD (Gentle-AI 5.3.0)
-Gentle-AI `5.3.0` ODD is the active workflow (`default-inline`, Review Integration `v2`). Keep authorized work moving (if one unit lacks evidence, keep only that unit partial; use a compatible decision tool or one focused question for genuine human choices). Use `codegraph_explore` first for structural codebase maps when available. Remote operations require explicit approval.
+## 2. Process: ODD (Gentle-AI 5.3.1)
+Gentle-AI `5.3.1` ODD is the active workflow (`default-inline`, Review Integration `v2`). Keep authorized work moving (if one unit lacks evidence, keep only that unit partial; use a compatible decision tool or one focused question for genuine human choices). Use `codegraph_explore` first for structural codebase maps when available. Remote operations require explicit approval.
 1. **Authorize**: Read-only unless mutation is explicitly requested.
 2. **Explore & Resolve**: Inspect before editing; ask at most one focused question on open product ambiguity.
 3. **Classify**: Small when **Understood**, **Contained risk** (no High-Risk items 1–6), and **Resumable from `git diff` alone**. Never classify by counting files or steps.

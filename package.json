@@ -1,6 +1,6 @@
 {
   "name": "skillsgv",
-  "version": "4.0.0",
+  "version": "4.1.0",
   "description": "Portable multi-agent skill catalog and deterministic verification harness (agentskills.io, pnpm)",
   "type": "module",
   "packageManager": "pnpm@11.9.0",

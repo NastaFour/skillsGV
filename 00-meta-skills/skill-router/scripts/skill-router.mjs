@@ -117,6 +117,10 @@ export const PHASE3_CRITIC_ONLY_SKILLS = new Set([
   "ai-design-check-stageshow",
   "web-design-guidelines",
   "ux-auditor-agent",
+  "expo-production-auditor",
+  "mobile-automation-mcp",
+  "frontend-debugging-protocol",
+  "ui-diff",
 ]);
 
 export const PHASE_SKILL_POOLS = {
@@ -300,13 +304,26 @@ const args = process.argv.slice(2);
 let query = null, diffLines = null, jsonOut = false, turnCache = null, noTurnCache = process.env.SKILLS_ROUTER_NO_CACHE === "1", phasePlanFlag = false, requestedPhase = null;
 for (let i = 0; i < args.length; i++) {
   if (args[i] === "--") continue;
-  if (args[i] === "--query") query = args[++i];
-  else if (args[i] === "--diff") diffLines = parseInt(args[++i], 10);
-  else if (args[i] === "--json") jsonOut = true;
-  else if (args[i] === "--turn-cache") turnCache = args[++i];
-  else if (args[i] === "--no-turn-cache") noTurnCache = true;
+  if (args[i] === "--query") {
+    const val = args[++i];
+    if (!val) { console.error("Missing value for --query"); process.exit(2); }
+    query = val;
+  } else if (args[i] === "--diff") {
+    const val = args[++i];
+    if (!val || !/^\d+$/.test(val)) { console.error("--diff requires a non-negative integer"); process.exit(2); }
+    diffLines = parseInt(val, 10);
+  } else if (args[i] === "--json") jsonOut = true;
+  else if (args[i] === "--turn-cache") {
+    const val = args[++i];
+    if (!val) { console.error("Missing value for --turn-cache"); process.exit(2); }
+    turnCache = val;
+  } else if (args[i] === "--no-turn-cache") noTurnCache = true;
   else if (args[i] === "--phase-plan") phasePlanFlag = true;
-  else if (args[i] === "--phase") requestedPhase = normalizePhaseArg(args[++i]);
+  else if (args[i] === "--phase") {
+    const val = args[++i];
+    if (!val) { console.error("Missing value for --phase"); process.exit(2); }
+    requestedPhase = normalizePhaseArg(val);
+  }
   else if (args[i] === "--help" || args[i] === "-h") {
     console.log("Usage: skill-router.mjs --query \"<text>\" [--diff <n>] [--json] [--phase-plan] [--phase <1|2a|2b|3a|3b>] [--turn-cache <path>] [--no-turn-cache]");
     process.exit(0);
@@ -467,15 +484,22 @@ let secondary = [];
 let confidence = 0;
 let triggeredExact = false;
 
-// Check if query directly mentions a deprecated skill's exact name -> redirect immediately (R4-001)
+// Check if query directly mentions a deprecated skill's exact name -> redirect immediately (R4-001).
+// Exclude hyphen from boundary characters so "nextjs-15" never matches deprecated "nextjs".
+function buildDeprecatedNameRegex(name) {
+  const escaped = name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  return new RegExp(`(?<![\\p{L}\\p{N}_-])${escaped}(?![\\p{L}\\p{N}_-])`, "iu");
+}
+
 for (const s of index) {
   if (s.deprecated) {
-    const nameRe = buildWordBoundaryRegex(normalizeText(s.name));
+    const nameRe = buildDeprecatedNameRegex(normalizeText(s.name));
     if (nameRe.test(qLower)) {
       primary = s.redirect;
       deprecatedHit = s.name;
       confidence = 1.0;
       triggeredExact = true;
+      secondary = [...new Set(scored.filter((item) => item.name !== primary).slice(0, 4).map((item) => item.name))];
       break;
     }
   }
@@ -488,14 +512,15 @@ if (!primary && scored.length > 0) {
   // Confidence=1.0 requires exact trigger match (not just keyword overlap)
   if (top.triggerScore < 1.0) confidence = Math.min(confidence, 0.5);
   if (confidence >= 0.6) primary = top.name;
-  secondary = [...new Set(scored.slice(1, 5).map((s) => s.name))];
+  // When confidence < 0.6 (primary stays null), keep scored[0] in secondary instead of dropping it!
+  secondary = [...new Set(scored.slice(primary ? 1 : 0, primary ? 5 : 4).map((s) => s.name))];
 }
 
 // Check if query mentions a deprecated skill name or trigger → redirect
 if (!primary) {
   for (const s of index) {
     if (s.deprecated) {
-      const nameRe = buildWordBoundaryRegex(normalizeText(s.name));
+      const nameRe = buildDeprecatedNameRegex(normalizeText(s.name));
       let triggerHit = nameRe.test(qLower);
       if (!triggerHit && Array.isArray(s.triggers)) {
         for (const t of s.triggers) {
@@ -514,6 +539,7 @@ if (!primary) {
         primary = s.redirect; // follow redirect deterministically
         confidence = 1.0;
         triggeredExact = true;
+        secondary = [...new Set(scored.filter((item) => item.name !== primary).slice(0, 4).map((item) => item.name))];
         break;
       }
     }

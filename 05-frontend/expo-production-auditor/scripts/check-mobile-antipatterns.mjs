@@ -111,11 +111,13 @@ function extractJsxOpeningTag(lines, startIdx, startCol) {
   return buf;
 }
 
-function hasDynamicRequireAsset(line) {
-  const reqRe = /\brequire\s*\(/g;
+function hasDynamicRequireAsset(lines, lineIdx) {
+  const snippet = lines.slice(lineIdx, Math.min(lineIdx + 4, lines.length)).join("\n");
+  const firstLine = lines[lineIdx];
+  const reqRe = /(?<![.\w])require\s*\(/g;
   let m;
-  while ((m = reqRe.exec(line)) !== null) {
-    const rest = line.slice(m.index + m[0].length);
+  while ((m = reqRe.exec(firstLine)) !== null) {
+    const rest = snippet.slice(m.index + m[0].length);
     const staticQuoted = /^\s*(?:'(?:\\.|[^'\\])*'|"(?:\\.|[^"\\])*")\s*\)/.test(rest);
     if (staticQuoted) continue;
     const btMatch = rest.match(/^\s*(`(?:\\.|[^`\\])*`)\s*\)/);
@@ -160,7 +162,7 @@ export function scanMobileAntipatterns(content, relFile, opts = {}) {
     }
 
     // 3. Dynamic require() breaking Metro static asset bundling
-    if (hasDynamicRequireAsset(line)) {
+    if (hasDynamicRequireAsset(lines, i)) {
       issues.push({
         severity: "error",
         check: "dynamic-require-asset",

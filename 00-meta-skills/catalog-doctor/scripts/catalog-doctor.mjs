@@ -258,6 +258,9 @@ export function checkMcpParity(root) {
 
   const serverMap = new Map();
   for (const [id, s] of Object.entries(manifest.servers)) {
+    if (!s || typeof s !== "object" || Array.isArray(s)) {
+      return { pass: false, cause: `Server "${id}" must be a JSON object` };
+    }
     if (!s.purpose) return { pass: false, cause: `Server "${id}" missing required "purpose" field` };
     if (!Array.isArray(s.requiredBy)) return { pass: false, cause: `Server "${id}" missing required "requiredBy" array` };
     serverMap.set(id, s.requiredBy.map(String));
@@ -285,6 +288,7 @@ export function checkMcpParity(root) {
     const reqRaw = getNestedField(parsed.front, "metadata", "requires-mcp");
     if (reqRaw) {
       const serverIds = parseListValue(reqRaw);
+      if (serverIds.length === 0) continue;
       const fallback = getNestedField(parsed.front, "metadata", "mcp-fallback");
       if (!fallback) {
         return { pass: false, cause: `Skill "${skillName}" declares requires-mcp without metadata.mcp-fallback` };
@@ -594,11 +598,12 @@ export function runDoctorSuite(root = REPO_ROOT, options = {}) {
     let code = 0;
 
     try {
-      stdout = execFileSync("node", args, {
+      stdout = execFileSync(process.execPath, args, {
         cwd: root,
         encoding: "utf8",
         env: { ...process.env },
         timeout: 60_000,
+        maxBuffer: 16 * 1024 * 1024,
       });
     } catch (err) {
       code = err.status ?? 1;
@@ -664,7 +669,11 @@ Exit codes:
 }
 
 // CLI Dispatch
-if (process.argv[1] && resolve(process.argv[1]) === resolve(__filename)) {
+const sameDoctorPath = (a, b) =>
+  process.platform === "win32"
+    ? resolve(a).toLowerCase() === resolve(b).toLowerCase()
+    : resolve(a) === resolve(b);
+if (process.argv[1] && sameDoctorPath(process.argv[1], __filename)) {
   const args = process.argv.slice(2);
   let root = REPO_ROOT;
   let jsonOut = false;
@@ -672,9 +681,16 @@ if (process.argv[1] && resolve(process.argv[1]) === resolve(__filename)) {
 
   for (let i = 0; i < args.length; i++) {
     const a = args[i];
-    if (a === "--root") root = resolve(args[++i]);
-    else if (a === "--json") jsonOut = true;
-    else if (a === "--check") checkId = args[++i];
+    if (a === "--root") {
+      const val = args[++i];
+      if (!val || val.startsWith("-")) { console.error("--root requires a directory path"); process.exit(2); }
+      root = resolve(val);
+    } else if (a === "--json") jsonOut = true;
+    else if (a === "--check") {
+      const val = args[++i];
+      if (!val || val.startsWith("-")) { console.error("--check requires a check id"); process.exit(2); }
+      checkId = val;
+    }
     else if (a === "--help" || a === "-h") {
       printHelp();
       process.exit(0);

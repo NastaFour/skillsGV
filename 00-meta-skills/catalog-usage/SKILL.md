@@ -20,26 +20,21 @@ allowed-tools: Read Bash(node:*)
 
 ## Instalación
 
-Ejecutar siempre `--dry-run` primero. Desde la raíz del catálogo:
+La lista de agentes soportados, flags (`--tier`, `--model-tier`, `--yes`, `--emit-harness-config`, `--rollback`, `--uninstall`) y la regla para que la IA pregunte tier/modelo viven en una única fuente de verdad: [skill-sync](../skill-sync/SKILL.md).
+
+Resumen mínimo (preview primero):
 
 ```bash
-node 00-meta-skills/skill-sync/scripts/install-skills.mjs --dry-run
-node 00-meta-skills/skill-sync/scripts/install-skills.mjs
+node install.mjs --target <ruta> --dry-run
+node install.mjs --target <ruta>
 ```
 
-Variantes del instalador:
-
-- `--target <ruta>`: instalar dentro de un proyecto concreto (sin el flag: entorno global de las herramientas detectadas).
-- `--tool <id>` (repeatable): `claude-code`, `opencode`, `cursor`, `copilot`, `codex`, `gemini-cli`, `antigravity`, `kiro`, `windsurf`, `deepseek`.
-- `--all-tools`: omitir la detección e instalar para todas las herramientas conocidas.
-- `--only <lista>`: solo categorías separadas por comas (`--only "04-backend,05-frontend"`).
-- `--symlink`: symlinks/junctions en lugar de copia (una única fuente de verdad; los cambios se propagan al instante).
+Por defecto se instala `full` + `frontier` (en terminal interactiva humana pregunta ambas opciones; con `--model-tier small` ajusta el tier por defecto a `core`).
 
 ### Si algo sale mal
 
-- `--rollback`: revierte la última generación de instalación completa (restaura lo sobrescrito, elimina lo nuevo); queda registrado en el historial del manifiesto.
-- `--uninstall`: elimina únicamente archivos propios registrados como owned en el manifiesto; los archivos ajenos, editados por el usuario o symlinked se conservan y se listan.
-- Ambos requieren el manifiesto que el instalador deja en cada destino. Sin manifiesto, eliminar manualmente las carpetas creadas bajo `<herramienta>/skills/`.
+- `--rollback`: revierte la última generación registrada (restaura `tier`, archivos sobrescritos y configuración).
+- `--uninstall`: elimina únicamente archivos propios registrados en el manifiesto; conserva archivos ajenos o editados.
 
 ## Cableado Engram
 
@@ -58,8 +53,8 @@ Sustituir `<agente>` según corresponda. Después, seguir la convención de `eng
    node ./00-meta-skills/skill-router/scripts/skill-router.mjs --query "<tarea>" [--diff <lineas>] [--json]
    ```
 2. Tier 0 (9 skills base) ya está siempre cargado; leer únicamente los cuerpos de las skills listadas en `tier1toLoad`.
-3. Trabajo chico (1 archivo, sin dominios críticos) va directo. Features de 2+ archivos o dominios van por `sdd-orchestrator`, que rutea las fases `proposal -> specs -> design -> tasks -> apply -> verify -> archive` en modo automático o interactivo.
-4. Antes de cerrar trabajo serio, correr `judgment-day` — review adversarial del diff de código post-apply/pre-PR (dos jueces ciegos independientes); no valida pasos de planning SDD (proposal/spec/design/tasks).
+3. Trabajo chico (entendido, riesgo contenido y resumible desde `git diff`) va directo inline. Trabajo grande sigue el protocolo ODD (`odd-workflow`): Auto-EGM (`egm-spec-review`) -> `odd/tasks/<feature>.md` -> commits por slice (~400 líneas) -> verificación determinista.
+4. Para cambios High-Risk (`1–6`), sumar como máximo **1 crítico ciego** o `judgment-day` antes del PR.
 
 ## Mantenimiento
 
@@ -74,7 +69,7 @@ node 00-meta-skills/skill-sync/scripts/install-skills.mjs
 Agregar una skill nueva (los gates son obligatorios y viven en el mismo commit):
 
 1. Crearla con `skill-creator`: nombre lowercase-hyphen igual a la carpeta, descripción de una línea trigger-first, `allowed-tools` presente.
-2. Registrarla en `SKILLS.md` (tabla de su categoría + contador actualizado) y en `AGENTS.md` (tabla de categorías + Auto-Invoke List) en el mismo PR: el validador estricto falla si los índices quedan desincronizados.
+2. Registrarla en `catalog.json` y en `SKILLS.md` (tabla de su categoría + contador actualizado) en el mismo PR: el validador estricto falla si los índices quedan desincronizados.
 3. Gate mecánico: `node 00-meta-skills/skill-validator/scripts/validate-skills.mjs --strict` debe terminar en exit 0.
 4. Regenerar los índices derivados: `node 00-meta-skills/skill-loader/scripts/skills-loader.mjs --emit-registry` (actualiza `.atl/skill-registry.md`; si cambió el texto de una skill Tier 0, también `--emit-tier0`).
 5. Si la skill solapa semánticamente con otra, delimitar el grupo en `00-meta-skills/skill-router/references/overlap-matrix.json` y agregar el fixture correspondiente en `overlap-smoke-tests.json`.
@@ -83,12 +78,12 @@ Agregar una skill nueva (los gates son obligatorios y viven en el mismo commit):
 
 | Síntoma | Fix |
 |---|---|
-| `--strict` falla con `index-sync-missing-skill` o `registry-entry-missing` | La skill nueva no está registrada: sumarla a `SKILLS.md` y `AGENTS.md` en el mismo commit y regenerar el registro con `--emit-registry`. |
-| Contador desactualizado en prosa («N skills») tras alta o baja | Actualizar el contador en `SKILLS.md`, `AGENTS.md`, `README.md`, `openspec/config.yaml` y `harness-map.md`, y regenerar con `--emit-registry`; grep del número viejo para cazar residuos. |
+| `--strict` falla con `index-sync-missing-skill` o `registry-entry-missing` | La skill nueva no está registrada: sumarla a `catalog.json` y `SKILLS.md` en el mismo commit y regenerar el registro con `--emit-registry`. |
+| Contador desactualizado en prosa («N skills») tras alta o baja | Actualizar el contador en `catalog.json`, `SKILLS.md`, `AGENTS.md`, `README.md`, `README.es.md`, `gentle-ai-dsh/README.md` y `harness-map.md`, y regenerar con `--emit-registry`; buscar el número viejo para cazar residuos. |
 | Router devuelve un primario equivocado | Trigger demasiado genérico compartido entre skills: afilar los triggers del frontmatter y cubrir el caso con un fixture. |
 
 ## Referencias
 
 - [skill-sync](../skill-sync/SKILL.md) — instalador cross-tool y estrategias de sincronización.
-- [AGENTS.md](../../AGENTS.md) — reglas globales, arranque del harness y Auto-Invoke List.
+- [AGENTS.md](../../AGENTS.md) — reglas globales y arranque del harness.
 - [SKILLS.md](../../SKILLS.md) — índice completo del catálogo.

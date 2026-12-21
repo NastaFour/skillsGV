@@ -1,6 +1,6 @@
 ---
 name: odd-workflow
-description: "Trigger: odd workflow, organic driven development, flujo odd, trabajo sustancial, odd task. Use when executing development under Gentle-AI 5.3.0 Organic Driven Development (ODD) in harnesses without native gentle-ai: authorize, explore, keep authorized work moving, classify by 3 criteria, track in odd/tasks/<feature>.md, enforce parent-adjudicated Allowed Edit Surfaces, run deterministic gates first (plus at most 1 blind critic on High-Risk), commit in ~400-line reviewable slices, and close with observed evidence and Risk line. Do NOT use when gentle-ai is already active in the system prompt."
+description: "Trigger: odd workflow, organic driven development, flujo odd, trabajo sustancial, odd task. Use when executing development under Gentle-AI 5.3.1 Organic Driven Development (ODD) in harnesses without native gentle-ai: authorize, explore, keep authorized work moving, classify by 3 criteria, track in odd/tasks/<feature>.md, enforce parent-adjudicated Allowed Edit Surfaces, run deterministic gates first (plus at most 1 blind critic on High-Risk), commit in ~400-line reviewable slices, and close with observed evidence and Risk line. Do NOT use when gentle-ai is already active in the system prompt."
 trigger: ["odd workflow", "organic driven development", "flujo odd", "implementar feature multi archivo", "iniciar feature", "trabajo sustancial", "odd task", "multi-session refactor"]
 license: MIT
 allowed-tools: Read Write Bash(git:*,gh:*)
@@ -9,9 +9,9 @@ metadata:
   version: "2.0.0"
 ---
 
-# odd-workflow — Organic Driven Development (Gentle-AI 5.3.0)
+# odd-workflow — Organic Driven Development (Gentle-AI 5.3.1)
 
-Lightweight protocol for disciplined software delivery across AI coding agents under **Gentle-AI 5.3.0 ODD** (Review Integration `v2` / Capabilities `v1.5`, Go module `/v5`). Prefers **deterministic environment gates** over chat ceremony.
+Lightweight protocol for disciplined software delivery across AI coding agents under **Gentle-AI 5.3.1 ODD** (Review Integration `v2` / Capabilities `v1.5`, Go module `/v5`). Prefers **deterministic environment gates** over chat ceremony.
 
 ## Core Invariants
 
@@ -22,7 +22,7 @@ Lightweight protocol for disciplined software delivery across AI coding agents u
 5. **Domain gates**: For UI work, use `design-driven` (`verify-frontend-gates.mjs`). For backend services, use `backend-driven` (`verify-backend-gates.mjs`).
 6. **Remote operations**: Local access never authorizes `git push`, PR creation, or external transfers without explicit human approval.
 
-## The 7-Step ODD Protocol (Gentle-AI 5.3.0)
+## The 7-Step ODD Protocol (Gentle-AI 5.3.1)
 
 1. **Authorize**: Confirm mutation permission. Investigations, reviews, audits, and planning stay read-only.
 2. **Explore**: Consult **CodeGraph** (`codegraph_explore` / `codegraph status|query|impact`) first for structural questions when available. Read as much as needed inline on frontier reasoning models; delegate a read-only explorer only when broad mapping would crowd parent context.
@@ -44,7 +44,7 @@ High-Risk items: **(1)** Irreversible data/schema/storage mutation, **(2)** Secu
 - **Proportionate Verification (`_shared/verify-method.md`)**:
   - `passive` (docs/comments/images): structural readback only.
   - `medium` (ordinary behavior): deterministic tests/gates + author check.
-  - `high` (High-Risk items `1–6`): deterministic tests/gates + **at most 1 independent blind critic/verifier** running [`_shared/verify-method.md`](../../_shared/verify-method.md) in an isolated scratch copy (`mktemp -d`, without `.git`, differential check on shared code). Max 1 correction pass + 1 scoped recheck; orchestrator owns the next step after exhaustion.
+  - `high` (High-Risk items `1–6`): deterministic tests/gates + **at most 1 independent blind critic/verifier** running [`_shared/verify-method.md`](../../_shared/verify-method.md) in an isolated scratch copy (`mktemp -d`, without `.git`, differential check on shared code). Max 1 correction pass + 1 scoped recheck (a second correction only if the same blocker still fails); orchestrator owns the next step after exhaustion.
 - **Scratch Discipline**: Subagents report scratch paths rather than deleting outside directories.
 
 ## Floor, Not Ceiling (Model-Tiered)

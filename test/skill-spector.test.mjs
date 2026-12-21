@@ -103,13 +103,13 @@ metadata:
     })
   );
 
-  const passReport = scanSkillSpector(root);
+  const passReport = scanSkillSpector(root, { baselinePath: join(root, ".skillspector-baseline.json") });
   assert.equal(passReport.findings.length, 0);
   assert.equal(passReport.suppressedCount, 1);
 
   // Mutate file by 1 byte -> baseline MUST invalidate automatically
   write(scriptPath, `${scriptContent}// mutated\n`);
-  const failReport = scanSkillSpector(root);
+  const failReport = scanSkillSpector(root, { baselinePath: join(root, ".skillspector-baseline.json") });
   assert.equal(failReport.findings.length, 1);
   assert.equal(failReport.suppressedCount, 0);
   assert.ok(typeof failReport.findings[0].remediation === "string" && failReport.findings[0].remediation.length > 5);

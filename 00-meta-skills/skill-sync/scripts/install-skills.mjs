@@ -49,6 +49,7 @@ const CATALOG_ROOT = resolve(__dirname, "../../..");
 import { injectKernel, removeKernel, guardGitignore, unguardGitignore, detectVariant, summarizeKernel, collectKernelOwned } from "../../../_shared/kernel-inject.mjs";
 import { emitHarnessConfig, removeHarnessConfig, rollbackHarnessConfig, HARNESS_SETTINGS_REL } from "../../../_shared/harness-config.mjs";
 import { walkSkillPaths } from "../../../_shared/catalog-manifest.mjs";
+import { resolveInstallOptions } from "../../../_shared/install-prompt.mjs";
 
 const args = process.argv.slice(2);
 let target = null;
@@ -64,18 +65,30 @@ let noKernel = false;
 let emitHarness = false;
 let verbose = false;
 let modelTier = "frontier";
+let modelTierExplicit = false;
+let yesFlag = false;
 let skipDeprecated = true;
 let pruneDeprecated = true;
-let selectedTier = "core";
+let selectedTier = "full";
 let tierExplicit = false;
 
 for (let i = 0; i < args.length; i++) {
   const a = args[i];
-  if (a === "--target") target = resolve(args[++i]);
-  else if (a === "--tool") tools.push(args[++i]);
-  else if (a === "--symlink") useSymlink = true;
+  if (a === "--target") {
+    const val = args[++i];
+    if (!val || val.startsWith("-")) { console.error("--target requires a directory path."); process.exit(2); }
+    target = resolve(val);
+  } else if (a === "--tool") {
+    const val = args[++i];
+    if (!val || val.startsWith("-")) { console.error("--tool requires a tool id."); process.exit(2); }
+    tools.push(val);
+  } else if (a === "--symlink") useSymlink = true;
   else if (a === "--dry-run") dryRun = true;
-  else if (a === "--only") onlyCategories = args[++i].split(",").map((s) => s.trim());
+  else if (a === "--only") {
+    const val = args[++i];
+    if (!val || val.startsWith("-")) { console.error("--only requires a comma-separated list of categories."); process.exit(2); }
+    onlyCategories = val.split(",").map((s) => s.trim());
+  }
   else if (a === "--skills") {
     const raw = args[++i];
     if (!raw || !raw.trim() || raw.startsWith("-")) {
@@ -93,6 +106,7 @@ for (let i = 0; i < args.length; i++) {
   else if (a === "--rollback") doRollback = true;
   else if (a === "--no-kernel") noKernel = true;
   else if (a === "--emit-harness-config") emitHarness = true;
+  else if (a === "--yes" || a === "-y") yesFlag = true;
   else if (a === "--verbose" || a === "-v") verbose = true;
   else if (a === "--model-tier") {
     const val = args[++i]?.toLowerCase();
@@ -101,6 +115,7 @@ for (let i = 0; i < args.length; i++) {
       process.exit(2);
     }
     modelTier = val;
+    modelTierExplicit = true;
   } else if (a === "--include-deprecated") skipDeprecated = false;
   else if (a === "--skip-deprecated") skipDeprecated = true;
   else if (a === "--prune-deprecated") pruneDeprecated = true;
@@ -255,15 +270,16 @@ Options:
   --model-tier <name>  Kernel preset: frontier or small (default: frontier)
                         frontier: concise invariants, evidence-gated [Beyond-Baseline]
                         small: explicit checklists, <=3 skills/turn, strict floor (no overrides)
+  --yes, -y            Skip interactive TTY prompts and accept resolved defaults
   --verbose, -v        Print per-file details during --dry-run.
   --include-deprecated Include deprecated skills (default: skip deprecated skills)
   --skip-deprecated    Skip deprecated skills during installation (default)
   --prune-deprecated   Remove previously owned skills that are now deprecated (default)
   --keep-deprecated    Retain previously installed deprecated skills on disk
-  --tier <name>        Install tier: core, extended, or full (default: core)
-                        core: ~35 foundational skills (ODD harness, quality, testing, UI, essential stack)
-                        extended: core + dev roles, frameworks & extra tools (~100 skills)
-                        full: all skills in catalog
+  --tier <name>        Install tier: full, extended, or core (default: full; small model-tier defaults to core)
+                        full: all active entries in catalog
+                        extended: core + dev roles, frameworks & extra tools
+                        core: essential foundation only (ODD harness, quality, testing, UI/backend gates)
                         Tier-0 kernel skills always install, regardless of the tier.
   --help, -h           Show this help
 
@@ -472,10 +488,14 @@ function installSkillTracked(srcSkillDir, destSkillsDir, generation, entriesAcc)
     let prevState = "new";
     let prevSha256;
     let prevBackup;
-    if (existsSync(d)) {
-      prevState = "overwritten";
-      prevSha256 = sha256File(d);
-      prevBackup = backupPrevFile(d, generation, entriesAcc.length + 1);
+    if (existsSync(d) || linkExists(d)) {
+      if (isSymlinkPath(d)) {
+        rmSync(d, { force: true });
+      } else {
+        prevState = "overwritten";
+        prevSha256 = sha256File(d);
+        prevBackup = backupPrevFile(d, generation, entriesAcc.length + 1);
+      }
     }
     copyFileSync(f.abs, d);
     entriesAcc.push({
@@ -524,10 +544,11 @@ function pruneOwnedDeprecated(installPath, mf, deprecatedNames) {
   const owned = collectOwned(mf);
   const stats = { removed: 0, retained: [] };
   const removedPaths = [];
-  const prefix = installPath + sep;
+  const norm = (p) => (isWindows ? p.toLowerCase() : p);
+  const prefix = norm(installPath + sep);
   for (const entry of owned) {
-    if (!entry.dest || !entry.dest.startsWith(prefix)) continue;
-    const relSkill = entry.dest.slice(prefix.length).split(sep)[0];
+    if (!entry.dest || !norm(entry.dest).startsWith(prefix)) continue;
+    const relSkill = entry.dest.slice((installPath + sep).length).split(sep)[0];
     if (!deprecatedNames.has(relSkill)) continue;
     if (dryRun) {
       console.log(`  [dry-run] prune deprecated owned entry: ${entry.dest}`);
@@ -569,14 +590,26 @@ function commitGeneration(toolIds, mode, entries, nextGen, kernelRecord = null, 
   console.log(`\n🗂️  generation ${mf.generation} recorded in ${MANIFEST_PATH} (${entries.length} files owned)`);
 }
 
-/** All files ever owned, keyed by dest; latest record wins. */
+/** All files ever owned, keyed by normalized dest; latest record wins. */
 function collectOwned(mf) {
   const byDest = new Map();
+  const keyOf = (p) => (isWindows ? String(p).toLowerCase() : String(p));
   for (const gen of mf.previousGenerations || []) {
-    for (const e of gen.entries) byDest.set(e.dest, e);
+    for (const e of gen.entries) byDest.set(keyOf(e.dest), e);
   }
-  for (const e of mf.entries || []) byDest.set(e.dest, e);
+  for (const e of mf.entries || []) byDest.set(keyOf(e.dest), e);
   return [...byDest.values()];
+}
+
+/** Merge harnessConfig records across all manifest generations so uninstall cleans everything it owned. */
+function collectHarnessOwned(mf) {
+  const records = [...(mf.previousGenerations || []).map((g) => g.harnessConfig), mf.harnessConfig].filter(Boolean);
+  if (records.length === 0) return null;
+  const file = records[records.length - 1].file;
+  const createdFile = records.some((r) => Boolean(r.createdFile));
+  const managedDeny = [...new Set(records.flatMap((r) => Array.isArray(r.managedDeny) ? r.managedDeny : []))];
+  const backup = [...records].reverse().find((r) => r.backup)?.backup || null;
+  return { file, createdFile, managedDeny, backup };
 }
 
 function linkExists(p) {
@@ -588,9 +621,22 @@ function linkExists(p) {
   }
 }
 
+function isSymlinkPath(p) {
+  try {
+    return lstatSync(p).isSymbolicLink();
+  } catch {
+    return false;
+  }
+}
+
 function removeFileOwned(entry, stats, action) {
   if (entry.kind === "symlink") {
     if (!linkExists(entry.dest)) return;
+    if (!isSymlinkPath(entry.dest)) {
+      stats.retained.push(entry.dest);
+      console.log(`  🔒 retained (symlink replaced by real file/directory): ${entry.dest}`);
+      return;
+    }
     rmSync(entry.dest, { force: true, recursive: true });
     stats.removed++;
     console.log(`  🗑️  ${action} symlink: ${entry.dest}`);
@@ -618,10 +664,12 @@ function pruneEmptyDirs(dirs) {
 }
 
 function parentDirsOf(filePaths, stopAt) {
+  const norm = (p) => (isWindows ? p.toLowerCase() : p);
+  const stopNorm = norm(stopAt);
   const dirs = [];
   for (const p of filePaths) {
     let d = dirname(p);
-    while (d.startsWith(stopAt) && d !== stopAt && d.length > stopAt.length) {
+    while (norm(d).startsWith(stopNorm) && norm(d) !== stopNorm && d.length > stopAt.length) {
       dirs.push(d);
       d = dirname(d);
     }
@@ -644,9 +692,11 @@ function discoverForeignFiles(ownedDests) {
     const root = target ? agent.projectInstallPath(target) : agent.globalInstallPath(homedir());
     if (existsSync(root)) roots.add(root);
   }
+  const normKey = (p) => (isWindows ? String(p).toLowerCase() : String(p));
+  const ownedKeySet = new Set([...ownedDests].map(normKey));
   for (const root of roots) {
     for (const f of walkFiles(root)) {
-      if (ownedDests.has(f.abs)) continue;
+      if (ownedKeySet.has(normKey(f.abs))) continue;
       foreign.push(f.symlink ? `${f.abs} (symlink)` : f.abs);
     }
   }
@@ -689,10 +739,14 @@ function cmdUninstall() {
   let kernelCleanupFailed = false;
   let harnessCleanupFailed = false;
   const kernelUnion = collectKernelOwned(mf);
-  if (kernelUnion.length || (mf.kernel && mf.kernel.gitignore)) {
+  const harnessOwned = collectHarnessOwned(mf);
+  const hadGitignoreAny = [...(mf.previousGenerations || []), mf].some(
+    (g) => g && ((g.kernel && g.kernel.gitignore) || (g.harnessConfig && g.harnessConfig.gitignore))
+  );
+  if (kernelUnion.length || hadGitignoreAny) {
     const kStats = removeKernel(LIFECYCLE_ROOT, { files: kernelUnion });
-    const giCreatedAny = [...(mf.previousGenerations || []).map((g) => g.kernel), mf.kernel].some(
-      (k) => k && k.gitignore && k.gitignore.created
+    const giCreatedAny = [...(mf.previousGenerations || []), mf].some(
+      (g) => g && ((g.kernel && g.kernel.gitignore && g.kernel.gitignore.created) || (g.harnessConfig && g.harnessConfig.gitignore && g.harnessConfig.gitignore.created))
     );
     const gi = unguardGitignore(LIFECYCLE_ROOT, { created: giCreatedAny });
     kernelRemoved = kStats.removed;
@@ -703,8 +757,8 @@ function cmdUninstall() {
     );
     if (kStats.retained.length) for (const f of kStats.retained) console.log(`   🔒 retained kernel block: ${f}`);
   }
-  if (mf.harnessConfig) {
-    const hRes = removeHarnessConfig({ target: LIFECYCLE_ROOT, record: mf.harnessConfig });
+  if (harnessOwned) {
+    const hRes = removeHarnessConfig({ target: LIFECYCLE_ROOT, record: harnessOwned });
     harnessCleanupFailed = Boolean(hRes.failed);
     console.log(`🛡️  harness config: ${hRes.status} — ${hRes.message}`);
   }
@@ -757,7 +811,23 @@ function cmdRollback() {
       continue;
     }
     if (e.kind === "symlink") {
-      if (linkExists(e.dest)) rmSync(e.dest, { force: true, recursive: true });
+      if (e.prevState !== "new") {
+        // An overwritten symlink points to a previously existing link; re-create it to src if missing/replaced.
+        if (linkExists(e.dest) && !isSymlinkPath(e.dest)) {
+          stats.retained.push(e.dest);
+          console.log(`  🔒 retained (symlink replaced by real file/directory): ${e.dest}`);
+        } else {
+          stats.restored++;
+        }
+        continue;
+      }
+      if (!linkExists(e.dest)) continue;
+      if (!isSymlinkPath(e.dest)) {
+        stats.retained.push(e.dest);
+        console.log(`  🔒 retained (symlink replaced by real file/directory): ${e.dest}`);
+        continue;
+      }
+      rmSync(e.dest, { force: true, recursive: true });
       stats.removed++;
       continue;
     }
@@ -803,6 +873,9 @@ function cmdRollback() {
     kernelRestored = kStats.removed;
     console.log(`\n🧠 kernel rollback: ${kStats.restoredBackups} file(s) restored from backup, ${kStats.removed} block(s) cleared; .gitignore: ${gi.status}`);
     if (kStats.retained.length) for (const f of kStats.retained) console.log(`   🔒 retained kernel block: ${f}`);
+  } else if (mf.harnessConfig && mf.harnessConfig.gitignore) {
+    const gi = unguardGitignore(LIFECYCLE_ROOT, mf.harnessConfig.gitignore);
+    console.log(`\n🛡️  harness .gitignore rollback: ${gi.status}`);
   }
   if (mf.harnessConfig) {
     const hRes = rollbackHarnessConfig({ target: LIFECYCLE_ROOT, record: mf.harnessConfig, metaDir: INSTALL_META_DIR });
@@ -823,6 +896,8 @@ function cmdRollback() {
     mf.ts = prev.ts;
     mf.tool = prev.tool;
     if (prev.mode) mf.mode = prev.mode; // restored generation keeps its own install mode
+    if (prev.tier) mf.tier = prev.tier;
+    else delete mf.tier;
     mf.entries = prev.entries;
     mf.kernel = prev.kernel || null;
     mf.harnessConfig = prev.harnessConfig || null;
@@ -830,6 +905,7 @@ function cmdRollback() {
     mf.generation = 0;
     mf.ts = null;
     mf.tool = null;
+    delete mf.tier;
     mf.entries = [];
     mf.kernel = null;
     mf.harnessConfig = null;
@@ -837,10 +913,24 @@ function cmdRollback() {
   // Re-guard the .gitignore to the restored generation's entries (judgment-day
   // round 2: round 1 announced this re-guard but never shipped it — the guard was
   // simply removed, reopening the 540-file commit risk).
-  if (prev && prev.kernel && prev.kernel.gitignore && Array.isArray(prev.kernel.gitignore.entries)) {
-    const dirs = prev.kernel.gitignore.entries.filter((e) => !e.startsWith(".skills-install")).map((e) => e.replace(/\/+$/, ""));
-    const re = guardGitignore({ root: LIFECYCLE_ROOT, skillDirs: dirs });
-    console.log(`🛡️  .gitignore re-guarded to generation ${prev.generation} entries [${re.status}]`);
+  if (prev) {
+    const giDirs = [];
+    const giFiles = [];
+    const addEntry = (raw) => {
+      if (!raw || raw.startsWith(".skills-install")) return;
+      if (raw.endsWith("/")) giDirs.push(raw.replace(/\/+$/, ""));
+      else giFiles.push(raw);
+    };
+    if (prev.kernel && prev.kernel.gitignore && Array.isArray(prev.kernel.gitignore.entries)) {
+      prev.kernel.gitignore.entries.forEach(addEntry);
+    }
+    if (prev.harnessConfig && prev.harnessConfig.file) {
+      addEntry(prev.harnessConfig.file);
+    }
+    if (giDirs.length > 0 || giFiles.length > 0) {
+      const re = guardGitignore({ root: LIFECYCLE_ROOT, skillDirs: [...new Set(giDirs)], fileEntries: [...new Set(giFiles)] });
+      console.log(`🛡️  .gitignore re-guarded to generation ${prev.generation} entries [${re.status}]`);
+    }
   }
   saveManifest(mf);
   console.log(
@@ -855,7 +945,7 @@ function fixSharedImports(skillDestDir) {
   function walk(dir, depth) {
     const fromPrefix = "../".repeat(3 + depth) + "_shared/";
     const toPrefix = "../".repeat(2 + depth) + "_shared/";
-    const escapedFrom = fromPrefix.replace(/\//g, "\\/");
+    const escapedFrom = fromPrefix.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
     const specRe = new RegExp(`((?:from\\s+|import\\s+|import\\s*\\(\\s*|require\\s*\\(\\s*)(["']))${escapedFrom}`, "g");
     for (const e of readdirSync(dir, { withFileTypes: true })) {
       const p = join(dir, e.name);
@@ -887,7 +977,8 @@ function fixCrossSkillRefs(skillDestDir) {
     .replace(
       /\.\.\/\.\.\/professional-planner\/SKILL\.md/g,
       "../professional-planner/SKILL.md"
-    );
+    )
+    .replace(/\.\.\/\.\.\/_shared\//g, "../_shared/");
   if (rewritten !== src) {
     writeFileSync(skillFile, rewritten);
     console.log(`  🔧 flattened cross-skill references in SKILL.md`);
@@ -929,7 +1020,7 @@ function installSkill(srcSkillDir, destSkillsDir, generation, entriesAcc) {
   }
 }
 
-function main() {
+async function main() {
   if (doUninstall) {
     cmdUninstall();
     return;
@@ -938,11 +1029,6 @@ function main() {
     cmdRollback();
     return;
   }
-
-  console.log("📦 Skill Installer (Cross-Tool Distribution)\n");
-  console.log(`Catalog: ${CATALOG_ROOT}`);
-  console.log(`Platform: ${platform()}`);
-  console.log(`Mode: ${useSymlink ? "symlink" : "copy"}${dryRun ? " (dry-run)" : ""}\n`);
 
   const home = homedir();
   const detected = skipDetect
@@ -971,6 +1057,33 @@ function main() {
     process.exit(1);
   }
 
+  const resolvedOpts = await resolveInstallOptions({
+    flags: {
+      tier: selectedTier,
+      tierExplicit,
+      modelTier,
+      modelTierExplicit,
+      yes: yesFlag,
+      dryRun,
+      uninstall: doUninstall,
+      rollback: doRollback,
+      only: Boolean(onlyCategories),
+      skills: Boolean(onlySkills),
+    },
+  });
+  if (!resolvedOpts.ok) {
+    console.error(`\n❌ ${resolvedOpts.error}`);
+    process.exit(resolvedOpts.exitCode ?? 2);
+  }
+  selectedTier = resolvedOpts.tier;
+  modelTier = resolvedOpts.modelTier;
+
+  const tierLabel = onlySkills && !tierExplicit ? `${selectedTier} (not applied with --skills)` : selectedTier;
+  console.log("📦 Skill Installer (Cross-Tool Distribution)\n");
+  console.log(`Catalog: ${CATALOG_ROOT}`);
+  console.log(`Platform: ${platform()}`);
+  console.log(`Mode: ${useSymlink ? "symlink" : "copy"}${dryRun ? " (dry-run)" : ""} · tier: ${tierLabel} · model-tier: ${modelTier}\n`);
+
   const currentMf = loadManifest();
   const nextGen = (currentMf && currentMf.generation ? currentMf.generation : 0) + 1;
   const entriesAcc = [];
@@ -978,12 +1091,20 @@ function main() {
   console.log(`🔍 Detected ${filtered.length} tool(s): ${filtered.map((t) => t.name).join(", ")}\n`);
 
   const skills = collectSkills(CATALOG_ROOT);
-  console.log(`📚 Found ${skills.length} skills in catalog${selectedTier !== "full" ? ` (tier: ${selectedTier})` : ""}${onlyCategories ? ` (filtered to: ${onlyCategories.join(", ")})` : ""}\n`);
+  const showTierNote = selectedTier !== "full" && (!onlySkills || tierExplicit);
+  console.log(`📚 Found ${skills.length} skills in catalog${showTierNote ? ` (tier: ${selectedTier})` : ""}${onlyCategories ? ` (filtered to: ${onlyCategories.join(", ")})` : ""}\n`);
 
   const deprecatedNames = skipDeprecated && pruneDeprecated ? collectDeprecatedNames(CATALOG_ROOT) : new Set();
 
+  const seenInstallPaths = new Set();
   for (const agent of filtered) {
     const installPath = target ? agent.projectInstallPath(target) : agent.globalInstallPath(home);
+    const normInstallPath = isWindows ? installPath.toLowerCase() : installPath;
+    if (seenInstallPaths.has(normInstallPath)) {
+      console.log(`\n→ ${agent.name}${target ? ` (project: ${target})` : " (global)"} — shares ${installPath} (already handled)`);
+      continue;
+    }
+    seenInstallPaths.add(normInstallPath);
     console.log(`\n→ ${agent.name}${target ? ` (project: ${target})` : " (global)"}`);
     console.log(`  target: ${installPath}`);
 
@@ -991,16 +1112,18 @@ function main() {
       pruneOwnedDeprecated(installPath, currentMf, deprecatedNames);
     }
 
-    if (!dryRun && !existsSync(dirname(installPath))) {
+    if (!dryRun && !existsSync(installPath)) {
       try {
-        mkdirSync(dirname(installPath), { recursive: true });
-        console.log(`  📁 created parent: ${dirname(installPath)}`);
+        mkdirSync(installPath, { recursive: true });
+        console.log(`  📁 created dir: ${installPath}`);
       } catch (err) {
-        console.error(`  ❌ cannot create parent: ${err.message}`);
+        console.error(`  ❌ cannot create dir: ${err.message}`);
         continue;
       }
     }
 
+    let copiedAny = !useSymlink;
+    const beforeLen = entriesAcc.length;
     for (const skillDir of skills) {
       try {
         installSkill(skillDir, installPath, nextGen, entriesAcc);
@@ -1008,12 +1131,18 @@ function main() {
         console.error(`  ❌ ${basename(skillDir)}: ${err.message}`);
       }
     }
+    for (let k = beforeLen; k < entriesAcc.length; k++) {
+      if (entriesAcc[k].kind !== "symlink") {
+        copiedAny = true;
+        break;
+      }
+    }
 
     if (dryRun && !verbose) {
       console.log(`  [dry-run] planned: ${skills.length} skill(s) (${useSymlink ? "symlink" : "copy"})${!useSymlink ? " + _shared" : ""}`);
     }
 
-    if (!useSymlink) {
+    if (copiedAny) {
       const sharedSrc = join(CATALOG_ROOT, "_shared");
       if (existsSync(sharedSrc)) {
         const sharedDest = join(installPath, "_shared");
@@ -1119,14 +1248,15 @@ function verifyActivation(target, injectResults, dryRun) {
     harnessConfigRecord = dryRun ? null : hRes.record;
     console.log(`\n🛡️  Harness config [${hRes.status}]${dryRun ? " (dry-run)" : ""}: ${hRes.message}`);
     if (!dryRun && (hRes.status === "created" || hRes.status === "updated")) {
-      guardGitignore({ root: target, skillDirs: [HARNESS_SETTINGS_REL], dryRun: false });
+      const giH = guardGitignore({ root: target, skillDirs: [], fileEntries: [HARNESS_SETTINGS_REL], dryRun: false });
+      if (harnessConfigRecord) harnessConfigRecord.gitignore = giH;
     }
   } else if (emitHarness && !target) {
     console.log(`\n🛡️  Harness config skipped (global install; pass --target <dir> to apply locally).`);
   }
 
   if (dryRun) {
-    console.log(`\n✨ Dry-run plan complete${verbose ? "" : " (pass --verbose for per-file lines)"}. No changes written.`);
+    console.log(`\n✨ Dry-run plan complete${verbose ? "" : " (pass --verbose for per-file lines)"}. Resolved: --tier ${selectedTier} --model-tier ${modelTier} (add --yes to skip prompts). No changes written.`);
     return;
   }
 
@@ -1141,4 +1271,7 @@ function verifyActivation(target, injectResults, dryRun) {
   console.log(`\n✨ Done. Restart your AI tools to load the new skills.`);
 }
 
-main();
+main().catch((err) => {
+  console.error(`❌ Installer fatal error: ${err?.message || err}`);
+  process.exit(1);
+});

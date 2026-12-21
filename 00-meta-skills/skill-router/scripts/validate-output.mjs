@@ -11,6 +11,8 @@
  * Returns { ok, violations[] }.
  */
 
+import { PHASE3_CRITIC_ONLY_SKILLS } from "./skill-router.mjs";
+
 const PRIMARY_CONFIDENCE_THRESHOLD = 0.6;
 
 /**
@@ -32,9 +34,12 @@ export function validateRouterOutput(output, ctx) {
   const { primary, secondary, confidence, deprecatedHit, tier1toLoad } = output;
 
   // Type checks
-  if (typeof confidence !== "number" || confidence < 0 || confidence > 1) {
-    violations.push(`confidence must be a number in [0,1], got ${confidence}`);
+  if (typeof confidence !== "number" || Number.isNaN(confidence) || confidence < 0 || confidence > 1) {
+    violations.push(`confidence must be a finite number in [0,1], got ${confidence}`);
   }
+  if (primary === undefined) violations.push("primary must be null or a string (got undefined)");
+  const secArr = Array.isArray(secondary) ? secondary : [];
+  const t1Arr = Array.isArray(tier1toLoad) ? tier1toLoad : [];
   if (!Array.isArray(secondary)) violations.push("secondary must be an array");
   if (!Array.isArray(tier1toLoad)) violations.push("tier1toLoad must be an array");
 
@@ -60,14 +65,14 @@ export function validateRouterOutput(output, ctx) {
   }
 
   // Invariant 3: tier1toLoad entries must exist in catalog
-  for (const name of tier1toLoad || []) {
+  for (const name of t1Arr) {
     if (!validSkillNames.has(name)) {
       violations.push(`tier1toLoad entry "${name}" not found in catalog`);
     }
   }
 
   // secondary entries must exist in catalog
-  for (const name of secondary || []) {
+  for (const name of secArr) {
     if (!validSkillNames.has(name)) {
       violations.push(`secondary entry "${name}" not found in catalog`);
     }
@@ -92,19 +97,7 @@ export function validateRouterOutput(output, ctx) {
     if (typeof output.phasePlan !== "object" || Array.isArray(output.phasePlan)) {
       violations.push("phasePlan must be an object when present");
     } else {
-      const criticOnly = new Set([
-        "impeccable",
-        "taste-skill",
-        "refactoring-ui",
-        "interface-design",
-        "ai-design-check-stageshow",
-        "web-design-guidelines",
-        "ux-auditor-agent",
-        "expo-production-auditor",
-        "mobile-automation-mcp",
-        "frontend-debugging-protocol",
-        "ui-diff",
-      ]);
+      const criticOnly = PHASE3_CRITIC_ONLY_SKILLS;
       for (const bucketKey of ["phase1", "phase2a", "phase2b", "phase3a", "phase3b"]) {
         const arr = output.phasePlan[bucketKey];
         if (!Array.isArray(arr)) {

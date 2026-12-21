@@ -35,7 +35,7 @@ const HISTORICAL_KERNEL_TOKENS = bytesToTokens(HISTORICAL_KERNEL_BYTES); // ~6,1
 export function calculateMetrics(root = REPO_ROOT) {
   // 1. Always-On Token metrics
   const agentsPath = join(root, "AGENTS.md");
-  const agentsBytes = existsSync(agentsPath) ? readFileSync(agentsPath, "utf8").length : 2476;
+  const agentsBytes = existsSync(agentsPath) ? Buffer.byteLength(readFileSync(agentsPath, "utf8"), "utf8") : 2476;
   const currentTokens = bytesToTokens(agentsBytes);
   const tokenSavingsPercent = Number((((HISTORICAL_KERNEL_TOKENS - currentTokens) / HISTORICAL_KERNEL_TOKENS) * 100).toFixed(1));
 
@@ -49,7 +49,7 @@ export function calculateMetrics(root = REPO_ROOT) {
   for (const suite of suites) {
     for (const res of suite.results) {
       for (const check of res.checks) {
-        if (check.kind === "routes-to") routingChecks.push(check);
+        if (check.kind === "routes-to" || check.kind === "not-routes-to") routingChecks.push(check);
         else contentChecks.push(check);
       }
     }
@@ -62,8 +62,11 @@ export function calculateMetrics(root = REPO_ROOT) {
   const contentCompliance = contentChecks.length > 0 ? Number(((contentPassed / contentChecks.length) * 100).toFixed(1)) : 100;
 
   const totalChecks = summary.checks;
-  const totalPassed = totalChecks - summary.failed;
-  const overallSuccessRate = totalChecks > 0 ? Number(((totalPassed / totalChecks) * 100).toFixed(1)) : 100;
+  const totalPassed = routingPassed + contentPassed;
+  const checksFailed = Math.max(summary.failed, totalChecks - totalPassed);
+  const overallSuccessRate = totalChecks > 0
+    ? Number(((totalPassed / totalChecks) * 100).toFixed(1))
+    : (checksFailed > 0 ? 0 : 100);
 
   return {
     timestamp: new Date().toISOString(),
@@ -83,7 +86,7 @@ export function calculateMetrics(root = REPO_ROOT) {
       evalsCount: summary.evals,
       totalChecks,
       checksPassed: totalPassed,
-      checksFailed: summary.failed,
+      checksFailed,
       successRatePercent: overallSuccessRate,
       contentCompliancePercent: contentCompliance,
     },
@@ -147,19 +150,24 @@ function runCli() {
 
   if (args.includes("--json")) {
     console.log(JSON.stringify(metrics, null, 2));
+    if (metrics.quality.checksFailed > 0) process.exitCode = 1;
     return;
   }
   if (args.includes("--markdown")) {
     console.log(formatMarkdown(metrics));
+    if (metrics.quality.checksFailed > 0) process.exitCode = 1;
     return;
   }
   if (args.includes("--quiet")) {
+    const status = metrics.quality.checksFailed > 0 ? `FAIL (${metrics.quality.checksFailed} failed)` : "PASS";
     console.log(
-      `skillsGV Benchmark: ${metrics.quality.suitesCount} suites, ${metrics.quality.totalChecks} checks PASS, -${metrics.tokens.tokenSavingsPercent}% tokens`
+      `skillsGV Benchmark: ${metrics.quality.suitesCount} suites, ${metrics.quality.checksPassed}/${metrics.quality.totalChecks} checks ${status}, -${metrics.tokens.tokenSavingsPercent}% tokens`
     );
+    if (metrics.quality.checksFailed > 0) process.exitCode = 1;
     return;
   }
   console.log(formatTerminal(metrics));
+  if (metrics.quality.checksFailed > 0) process.exitCode = 1;
 }
 
 function isMainModule() {

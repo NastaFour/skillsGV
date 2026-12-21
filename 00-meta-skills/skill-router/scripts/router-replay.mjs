@@ -56,10 +56,20 @@ let routerPath = DEFAULT_ROUTER;
 let caseTimeoutMs = 15000;
 let consistency = true;
 for (let i = 0; i < args.length; i++) {
-  if (args[i] === "--corpus") corpusPath = args[++i];
-  else if (args[i] === "--router") routerPath = args[++i];
-  else if (args[i] === "--timeout") caseTimeoutMs = parseInt(args[++i], 10);
-  else if (args[i] === "--no-consistency") consistency = false;
+  if (args[i] === "--corpus") {
+    const val = args[++i];
+    if (!val) failUsage("missing value for --corpus");
+    corpusPath = val;
+  } else if (args[i] === "--router") {
+    const val = args[++i];
+    if (!val) failUsage("missing value for --router");
+    routerPath = val;
+  } else if (args[i] === "--timeout") {
+    const val = args[++i];
+    const parsed = parseInt(val, 10);
+    if (!val || Number.isNaN(parsed) || parsed <= 0) failUsage("--timeout requires a positive integer");
+    caseTimeoutMs = parsed;
+  } else if (args[i] === "--no-consistency") consistency = false;
   else if (args[i] === "--help" || args[i] === "-h") {
     console.log("Usage: router-replay.mjs [--corpus <path>] [--router <path>] [--timeout <ms>] [--no-consistency]");
     process.exit(0);
@@ -118,7 +128,7 @@ try {
 // --- Replay --------------------------------------------------------------
 function runCase(query) {
   // Args array + NO shell:true: metacharacters can never reach a shell.
-  const res = spawnSync(process.execPath, [routerPath, "--query", query, "--json"], {
+  const res = spawnSync(process.execPath, [routerPath, "--query", query, "--json", "--no-turn-cache"], {
     shell: false,
     encoding: "utf8",
     timeout: caseTimeoutMs,
@@ -175,8 +185,9 @@ function buildConsistency() {
     return { ...result, error: "matrix or fixture references unavailable" };
   }
   result.checked = true;
-  // (1) every matrix group has >=1 corpus case resolving to its canonical
+  // (1) every canonical matrix group has >=1 corpus case resolving to its canonical
   for (const group of matrix.groups) {
+    if (!group.canonical) continue;
     result.groupsInMatrix += 1;
     const covered = cases.some((c) => c.group === group.id && c.expectedPrimary === group.canonical);
     if (covered) result.groupsCovered += 1;

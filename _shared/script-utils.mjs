@@ -176,21 +176,48 @@ export function findProjectRoot(startDir, markers) {
   return null;
 }
 
+const WIN_SHELL_META_RE = /[&|<>^%!"\r\n]/;
+
 /**
- * Run a shell command with a hard timeout (default 15s).
- * Kills the subprocess on timeout. Returns a synthetic ScriptResult on failure
- * so the agent never hangs or sees malformed output.
- * @param {string} cmd
- * @param {{ timeoutMs?: number, cwd?: string }} [opts]
+ * Run a command safely with a hard timeout (default 15s).
+ * Preferred form: `runScriptGuarded(bin, argsArray, opts)` — executes with
+ * `shell: false` on all platforms so arguments can never be interpreted by a shell.
+ * On Windows, `pnpm` is a `.cmd` shim (Node 20+ throws EINVAL with `shell: false`),
+ * so `cmd.exe /d /s /c pnpm ...args` is used ONLY after rejecting any shell metacharacters.
+ *
+ * Legacy single-string form `runScriptGuarded(cmdString, opts)` is retained for
+ * backward compatibility, splitting via shell only on Windows.
+ *
+ * @param {string} binOrCmd
+ * @param {string[] | { timeoutMs?: number, cwd?: string }} [argsOrOpts]
+ * @param {{ timeoutMs?: number, cwd?: string }} [maybeOpts]
  * @returns {Promise<{ stdout: string, stderr: string, timedOut: boolean, code: number | null }>}
  */
-export async function runScriptGuarded(cmd, opts = {}) {
+export async function runScriptGuarded(binOrCmd, argsOrOpts = [], maybeOpts = {}) {
   const { spawn } = await import("node:child_process");
+  const isArrayMode = Array.isArray(argsOrOpts);
+  const args = isArrayMode ? argsOrOpts.map((a) => String(a)) : [];
+  const opts = isArrayMode ? (maybeOpts || {}) : (argsOrOpts || {});
   const timeoutMs = opts.timeoutMs ?? 15000;
+
   return new Promise((resolveP) => {
     let child;
     try {
-      child = spawn(cmd, { shell: process.platform === "win32", cwd: opts.cwd, stdio: ["ignore", "pipe", "pipe"] });
+      const spawnOpts = { cwd: opts.cwd, stdio: ["ignore", "pipe", "pipe"] };
+      if (isArrayMode) {
+        const isWinCmdShim = process.platform === "win32" && /^(?:pnpm|npm|npx)(?:\.cmd)?$/i.test(binOrCmd);
+        if (isWinCmdShim) {
+          if (args.some((a) => WIN_SHELL_META_RE.test(a))) {
+            resolveP({ stdout: "", stderr: "Rejected unsafe shell metacharacter in Windows cmd shim argument", timedOut: false, code: 2 });
+            return;
+          }
+          child = spawn("cmd.exe", ["/d", "/s", "/c", binOrCmd, ...args], { ...spawnOpts, shell: false });
+        } else {
+          child = spawn(binOrCmd, args, { ...spawnOpts, shell: false });
+        }
+      } else {
+        child = spawn(binOrCmd, { ...spawnOpts, shell: process.platform === "win32" });
+      }
     } catch (err) {
       resolveP({ stdout: "", stderr: String(err), timedOut: false, code: 1 });
       return;

@@ -56,11 +56,12 @@ function toFmString(fm) {
  */
 function unwrapQuotes(s) {
   const trimmed = s.trim();
-  if (
-    (trimmed.startsWith('"') && trimmed.endsWith('"')) ||
-    (trimmed.startsWith("'") && trimmed.endsWith("'"))
-  ) {
-    return trimmed.slice(1, -1).trim();
+  const q = trimmed[0];
+  if ((q === '"' || q === "'") && trimmed.endsWith(q) && trimmed.length >= 2) {
+    const inner = trimmed.slice(1, -1);
+    // Only unwrap when the outer quote actually wraps the whole scalar (no unescaped matching quote inside)
+    const hasInnerQuote = q === '"' ? /(?<!\\)"/.test(inner) : inner.includes("'");
+    if (!hasInnerQuote) return inner.trim();
   }
   return trimmed;
 }
@@ -126,7 +127,7 @@ export function getField(fm, field) {
         continue;
       }
       if (/^[A-Za-z0-9_-]+:/.test(line) || /^---$/.test(line.trim())) break;
-      if (/^\s/.test(line)) {
+      if (/^(?:\s|-\s)/.test(line)) {
         parts.push(line);
       } else {
         break;
@@ -247,7 +248,7 @@ export function getNestedField(fm, parent, child) {
       }
       const indentMatch = line.match(/^(\s+)/);
       if (indentMatch && indentMatch[1].length <= childIndent && /^\s*[A-Za-z0-9_-]+:/.test(line)) break;
-      if (/^\s/.test(line)) {
+      if (/^(?:\s|-\s)/.test(line)) {
         parts.push(line);
       } else {
         break;

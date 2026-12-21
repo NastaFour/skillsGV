@@ -152,11 +152,18 @@ function classValueSegments(lines, openerIndex) {
   return segments;
 }
 
-function multilineTagWindow(lines, openerIndex) {  const window = [];
+function multilineTagWindow(lines, openerIndex) {
+  const window = [];
+  // Scan backward to the opening `<tag` — stop BEFORE pushing any previous closed element's `>`!
+  for (let b = openerIndex - 1; b >= 0 && openerIndex - b < MULTILINE_WINDOW_MAX_LINES; b--) {
+    if (/>/.test(lines[b]) && !/=>/.test(lines[b])) break;
+    window.push(lines[b]);
+    if (/^\s*<[A-Za-z]/.test(lines[b]) || /<[A-Za-z][^>]*$/.test(lines[b])) break;
+  }
   let quote = null;
   let depth = 0;
   let escaped = false;
-  for (let i = openerIndex; i < lines.length && window.length < MULTILINE_WINDOW_MAX_LINES; i++) {
+  for (let i = openerIndex; i < lines.length && i - openerIndex < MULTILINE_WINDOW_MAX_LINES; i++) {
     let text = lines[i];
     let closed = false;
     for (let j = 0; j < text.length; j++) {
@@ -200,28 +207,57 @@ function scanFile(absPath, srcDir, findings) {
     const lineNumber = i + 1;
     const snippet = line.trim();
 
-    let exemptCssTokenLine = false;
+    let cssCheckText = line;
     if (isCssFile) {
       const codePart = line.replace(/\/\*[\s\S]*?\*\//g, "");
       const isCommentOnly = /^\s*(?:\/\*|\*)/.test(line);
-      if (inCssCustomProp && !isCommentOnly && /^\s*[a-zA-Z][\w-]*\s*:/.test(codePart)) {
-        inCssCustomProp = false;
-      }
-      const match = !isCommentOnly ? codePart.match(CSS_CUSTOM_PROPERTY_RE) : null;
-      const startsCustomProp = Boolean(match);
-      exemptCssTokenLine = startsCustomProp || inCssCustomProp;
-      if (startsCustomProp) {
-        const afterColon = codePart.slice(match.index + match[0].length);
-        inCssCustomProp = !/[;}]/.test(afterColon);
-      } else if (inCssCustomProp && !isCommentOnly && /[;}]/.test(codePart)) {
-        inCssCustomProp = false;
+      if (isCommentOnly) {
+        // Comments outside a multiline custom property are still scanned (non-token files),
+        // matching the previous behavior for `/* --fake-in-comment: #ff00aa; */`.
+        cssCheckText = inCssCustomProp ? "" : line;
+      } else {
+        // Strip only custom-property declaration values (--foo: ...;) so sibling
+        // properties on the same line (e.g. .card { --gap: 8px; color: #f00; })
+        // are still checked for hardcoded hex/color-function violations.
+        let rest = codePart;
+        if (inCssCustomProp && /^\s*[a-zA-Z][\w-]*\s*:/.test(rest)) {
+          inCssCustomProp = false;
+        }
+        if (inCssCustomProp) {
+          const endIdx = rest.search(/[;}]/);
+          if (endIdx === -1) {
+            rest = "";
+          } else {
+            inCssCustomProp = false;
+            rest = rest.slice(endIdx + 1);
+          }
+        }
+        const cleanedParts = [];
+        let cursor = 0;
+        while (cursor < rest.length) {
+          const propMatch = rest.slice(cursor).match(CSS_CUSTOM_PROPERTY_RE);
+          if (!propMatch) {
+            cleanedParts.push(rest.slice(cursor));
+            break;
+          }
+          const start = cursor + propMatch.index;
+          cleanedParts.push(rest.slice(cursor, start));
+          const afterColon = start + propMatch[0].length;
+          const endRel = rest.slice(afterColon).search(/[;}]/);
+          if (endRel === -1) {
+            inCssCustomProp = true;
+            break;
+          }
+          cursor = afterColon + endRel + 1;
+        }
+        cssCheckText = cleanedParts.join(" ");
       }
     }
 
-    if (!isTokenFile && !exemptCssTokenLine && HEX_COLOR_RE.test(line)) {
+    if (!isTokenFile && HEX_COLOR_RE.test(cssCheckText)) {
       findings.push({ file, line: lineNumber, rule: RULE_HEX, snippet });
     }
-    if (!isTokenFile && !exemptCssTokenLine && COLOR_FUNCTION_RE.test(line)) {
+    if (!isTokenFile && COLOR_FUNCTION_RE.test(cssCheckText)) {
       findings.push({ file, line: lineNumber, rule: RULE_COLOR_FUNCTION, snippet });
     }
 

@@ -84,10 +84,10 @@ function parseArgs(argv) {
   };
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
-    if (a === "--runtime") opts.runtime = argv[++i];
-    else if (a === "--config") opts.config = resolve(argv[++i]);
-    else if (a === "--profiles") opts.profilesPath = resolve(argv[++i]);
-    else if (a === "--roster") opts.rosterPath = resolve(argv[++i]);
+    if (a === "--runtime") { const v = argv[++i]; if (!v) { console.error("--runtime requires a value"); process.exit(2); } opts.runtime = v; }
+    else if (a === "--config") { const v = argv[++i]; if (!v) { console.error("--config requires a path"); process.exit(2); } opts.config = resolve(v); }
+    else if (a === "--profiles") { const v = argv[++i]; if (!v) { console.error("--profiles requires a path"); process.exit(2); } opts.profilesPath = resolve(v); }
+    else if (a === "--roster") { const v = argv[++i]; if (!v) { console.error("--roster requires a path"); process.exit(2); } opts.rosterPath = resolve(v); }
     else if (a === "--dry-run") opts.dryRun = true;
     else if (a === "--apply") opts.apply = true;
     else if (a === "--json") opts.json = true;
@@ -260,14 +260,27 @@ function findObjectRange(text, openIdx) {
   let depth = 0;
   let inStr = false;
   let esc = false;
+  let inLineComment = false;
+  let inBlockComment = false;
   for (let i = openIdx; i < text.length; i++) {
     const ch = text[i];
+    const next = text[i + 1];
+    if (inLineComment) {
+      if (ch === "\n") inLineComment = false;
+      continue;
+    }
+    if (inBlockComment) {
+      if (ch === "*" && next === "/") { inBlockComment = false; i++; }
+      continue;
+    }
     if (inStr) {
       if (esc) esc = false;
       else if (ch === "\\") esc = true;
       else if (ch === '"') inStr = false;
       continue;
     }
+    if (ch === "/" && next === "/") { inLineComment = true; i++; continue; }
+    if (ch === "/" && next === "*") { inBlockComment = true; i++; continue; }
     if (ch === '"') {
       inStr = true;
       continue;
@@ -336,14 +349,27 @@ function findNamedObjectAtDepth(text, sectionOpen, sectionClose, name) {
   let depth = 0;
   let inStr = false;
   let esc = false;
+  let inLineComment = false;
+  let inBlockComment = false;
   for (let i = sectionOpen; i <= sectionClose; i++) {
     const ch = text[i];
+    const next = text[i + 1];
+    if (inLineComment) {
+      if (ch === "\n") inLineComment = false;
+      continue;
+    }
+    if (inBlockComment) {
+      if (ch === "*" && next === "/") { inBlockComment = false; i++; }
+      continue;
+    }
     if (inStr) {
       if (esc) esc = false;
       else if (ch === "\\") esc = true;
       else if (ch === '"') inStr = false;
       continue;
     }
+    if (ch === "/" && next === "/") { inLineComment = true; i++; continue; }
+    if (ch === "/" && next === "*") { inBlockComment = true; i++; continue; }
     if (ch === '"') {
       if (depth === 1) {
         keyRe.lastIndex = i;
@@ -390,7 +416,7 @@ function findNamedObject(text, sectionStart, sectionEnd, name) {
  */
 function computeAgentEdit(text, block, desired) {
   const content = text.slice(block.open + 1, block.close);
-  const modelRe = /^([ \t]*"model"[ \t]*:[ \t]*)("[^"]*")([ \t]*,?)$/m;
+  const modelRe = /("model"[ \t]*:[ \t]*)("[^"]*")([ \t]*,?)/;
   const m = content.match(modelRe);
   if (m) {
     const current = m[2].slice(1, -1);
@@ -410,11 +436,12 @@ function computeAgentEdit(text, block, desired) {
   const eol = text.includes("\r\n") ? "\r\n" : "\n";
   const indent = lineIndentAt(text, block.nameIdx);
   const insertAt = block.open + 1;
+  const isEmpty = content.trim() === "";
   return {
     kind: "insert",
     start: insertAt,
     end: insertAt,
-    text: `${eol}${indent}  "model": "${desired}",`,
+    text: isEmpty ? `${eol}${indent}  "model": "${desired}"${eol}${indent}` : `${eol}${indent}  "model": "${desired}",`,
     current: null,
     desired,
   };
@@ -433,19 +460,18 @@ function applySegments(text, segments) {
 }
 
 function computeOpenCodePlan(text, roster, profile) {
-  const sectionRe = /"agent"\s*:\s*\{/;
-  const sectionMatch = sectionRe.exec(text);
+  const rootOpen = findRootObjectOpen(text);
+  const rootRange = rootOpen >= 0 ? findObjectRange(text, rootOpen) : null;
   const changes = [];
-  if (!sectionMatch) {
-    return { sectionFound: false, changes };
-  }
-  const sectionOpen = text.indexOf("{", sectionMatch.index);
-  const sectionRange = findObjectRange(text, sectionOpen);
-  if (!sectionRange) return { sectionFound: false, changes };
+  if (!rootRange) return { sectionFound: false, noRoot: true, changes };
+  const agentBlock = findNamedObjectAtDepth(text, rootOpen, rootRange.close, "agent");
+  if (!agentBlock) return { sectionFound: false, changes };
+  const sectionOpen = agentBlock.open;
+  const sectionRange = { open: agentBlock.open, close: agentBlock.close };
 
   for (const agent of roster.agents) {
     const desired = desiredModelFor(agent, profile);
-    const block = findNamedObject(
+    const block = findNamedObjectAtDepth(
       text,
       sectionOpen,
       sectionRange.close,
@@ -593,12 +619,56 @@ function computeProviderPlan(text, providers) {
     const joined = missing
       .map(({ id, desired }) => `"${id}": ${serializeEntry(desired, entryIndent, eol)}`)
       .join(`,${eol}${entryIndent}`);
-    if (content.trim() === "") {
+    // JSONC-aware forward scan for the last real token inside the provider section,
+    // so trailing inline comments and standalone comment lines never misplace the comma.
+    let lastTokenIdx = sectionOpen;
+    let inStr = false;
+    let esc = false;
+    let inLine = false;
+    let inBlock = false;
+    for (let i = sectionOpen + 1; i < sectionClose; i++) {
+      const ch = text[i];
+      const next = text[i + 1];
+      if (inLine) {
+        if (ch === "\n") inLine = false;
+        continue;
+      }
+      if (inBlock) {
+        if (ch === "*" && next === "/") { inBlock = false; i++; }
+        continue;
+      }
+      if (inStr) {
+        if (esc) esc = false;
+        else if (ch === "\\") esc = true;
+        else if (ch === '"') inStr = false;
+        lastTokenIdx = i;
+        continue;
+      }
+      if (ch === "/" && next === "/") { inLine = true; i++; continue; }
+      if (ch === "/" && next === "*") { inBlock = true; i++; continue; }
+      if (ch === '"') { inStr = true; lastTokenIdx = i; continue; }
+      if (!/\s/.test(ch)) lastTokenIdx = i;
+    }
+    if (lastTokenIdx === sectionOpen && content.trim() === "") {
       segments.push({ start: sectionOpen + 1, end: sectionClose, text: `${eol}${entryIndent}${joined}${eol}${closeIndent}` });
+    } else if (lastTokenIdx === sectionOpen) {
+      // Comment-only section: preserve comments and append entries before closing brace.
+      const precededByNl = /\r?\n[ \t]*$/.test(content);
+      segments.push(
+        precededByNl
+          ? { start: closeLineStart, end: closeLineStart, text: `${entryIndent}${joined}${eol}` }
+          : { start: sectionClose, end: sectionClose, text: `${eol}${entryIndent}${joined}${eol}${closeIndent}` }
+      );
     } else {
-      let insertAt = sectionClose - 1;
-      while (insertAt > sectionOpen && /\s/.test(text[insertAt])) insertAt--;
-      segments.push({ start: insertAt + 1, end: insertAt + 1, text: `,${eol}${entryIndent}${joined}` });
+      if (text[lastTokenIdx] !== ",") {
+        segments.push({ start: lastTokenIdx + 1, end: lastTokenIdx + 1, text: "," });
+      }
+      const precededByNl = /\r?\n[ \t]*$/.test(text.slice(lastTokenIdx + 1, sectionClose));
+      segments.push(
+        precededByNl
+          ? { start: closeLineStart, end: closeLineStart, text: `${entryIndent}${joined}${eol}` }
+          : { start: sectionClose, end: sectionClose, text: `${eol}${entryIndent}${joined}${eol}${closeIndent}` }
+      );
     }
   } else {
     // No provider section yet: create it at the top level of the root object.
@@ -639,7 +709,11 @@ function runOpenCode(opts, roster, profile, providers) {
   const text = readUtf8(target);
   const plan = computeOpenCodePlan(text, roster, profile);
   if (!plan.sectionFound) {
-    console.error(`❌ No "agent" section found in ${target}; nothing to patch.`);
+    if (plan.noRoot) {
+      console.error(`❌ Cannot locate the root JSON object in ${target}; nothing to patch.`);
+    } else {
+      console.error(`❌ No "agent" section found in ${target}; nothing to patch.`);
+    }
     process.exit(1);
   }
   const providerPlan = computeProviderPlan(text, providers);
@@ -666,11 +740,32 @@ function runOpenCode(opts, roster, profile, providers) {
   }
   segments.push(...providerPlan.segments);
   const providerChanged = providerPlan.changes.filter((c) => c.kind !== "none").length;
+  const changedCount = lines.filter((l) => l.status === "changed").length;
+  const missingCount = lines.filter((l) => l.status === "missing-block").length;
+  const totalChanged = changedCount + providerChanged;
+
+  if (opts.apply && totalChanged > 0) {
+    const newText = applySegments(text, segments);
+    const backup = backupAndWrite(target, newText);
+    if (opts.json) {
+      console.log(
+        JSON.stringify(
+          { runtime: "opencode", config: target, profile: profile.name, applied: true, totalChanged, backup, patch: { agent: patch, provider: providerPatch } },
+          null,
+          2
+        )
+      );
+      return;
+    }
+    console.log(`✅ Applied ${totalChanged} change(s) to ${target}`);
+    console.log(`💾 Backup created: ${backup}`);
+    return;
+  }
 
   if (opts.json) {
     console.log(
       JSON.stringify(
-        { runtime: "opencode", config: target, profile: profile.name, patch: { agent: patch, provider: providerPatch } },
+        { runtime: "opencode", config: target, profile: profile.name, applied: false, patch: { agent: patch, provider: providerPatch } },
         null,
         2
       )
@@ -693,8 +788,6 @@ function runOpenCode(opts, roster, profile, providers) {
     }
   }
 
-  const changedCount = lines.filter((l) => l.status === "changed").length;
-  const missingCount = lines.filter((l) => l.status === "missing-block").length;
   console.log(
     `\n${changedCount} agent model(s) would change${missingCount ? `, ${missingCount} agent block(s) missing` : ""}.`
   );
@@ -713,17 +806,10 @@ function runOpenCode(opts, roster, profile, providers) {
     console.log(`\n${providerChanged} provider entr${providerChanged === 1 ? "y" : "ies"} would change.`);
   }
 
-  const totalChanged = changedCount + providerChanged;
-
-  if (opts.apply && totalChanged > 0) {
-    const newText = applySegments(text, segments);
-    const backup = backupAndWrite(target, newText);
-    console.log(`✅ Applied ${totalChanged} change(s) to ${target}`);
-    console.log(`💾 Backup created: ${backup}`);
-  } else if (opts.apply) {
-    console.log("✅ Already in sync — nothing written, no backup created.");
-  } else {
+  if (!opts.apply) {
     console.log("✨ Dry-run complete. No changes written (use --apply to write).");
+  } else {
+    console.log("✅ Already in sync — nothing written, no backup created.");
   }
 }
 
@@ -892,9 +978,11 @@ function patchPresetFallbacks(text, changes) {
   let out = text;
   for (const c of changes) {
     if (c.current === null) continue;
-    const from = `'${c.current}'`;
-    if (!out.includes(from)) continue;
-    out = out.replace(from, `'${c.desired}'`);
+    const anchoredRe = new RegExp(`(${escapeRe(c.label)}\\s*\\|\\|\\s*)'${escapeRe(c.current)}'`, "g");
+    if (anchoredRe.test(out)) {
+      anchoredRe.lastIndex = 0;
+      out = out.replace(anchoredRe, (_, prefix) => `${prefix}'${c.desired}'`);
+    }
   }
   return out;
 }
@@ -922,14 +1010,22 @@ function runDsh(opts, roster, profile, providers) {
   if (routingExists) {
     const existing = loadJson(routingReadPath);
     if (existing && existing.version === 1 && existing.routing) {
-      let same = true;
-      for (const a of roster.agents) {
-        const got = existing.routing[a.name];
-        const want = dshRoutingFor(a);
-        if (!got || got.tier !== want.tier || got.tool !== want.tool) {
-          same = false;
-          break;
+      const existingKeys = Object.keys(existing.routing).sort();
+      const wantKeys = Object.keys(routing.routing).sort();
+      let same = existingKeys.length === wantKeys.length && existingKeys.every((k, idx) => k === wantKeys[idx]);
+      if (same) {
+        for (const a of roster.agents) {
+          const got = existing.routing[a.name];
+          const want = dshRoutingFor(a);
+          if (!got || got.tier !== want.tier || got.tool !== want.tool || got.effort !== want.effort || Boolean(got.delegate_only) !== Boolean(want.delegate_only)) {
+            same = false;
+            break;
+          }
         }
+      }
+      if (same && existsSync(CANONICAL_ROUTING_PATH)) {
+        const mirrorOk = existsSync(DSH_ROUTING_PATH) && readUtf8(DSH_ROUTING_PATH) === readUtf8(CANONICAL_ROUTING_PATH);
+        if (!mirrorOk) same = false;
       }
       routingState = same ? "in-sync" : "stale";
     } else {
@@ -938,9 +1034,46 @@ function runDsh(opts, roster, profile, providers) {
   }
 
   const routingDiffers = routingState !== "in-sync";
-  const presetChanged = presetPlan.changes.filter((c) => c.current !== null).length;
+  const changedLiterals = presetPlan.changes.filter((c) => c.current !== null);
+  const presetChanged = changedLiterals.length;
 
-  if (opts.json) {
+  if (opts.apply) {
+    let wroteRouting = false;
+    let backup = null;
+    if (routingDiffers) {
+      mkdirSync(dirname(CANONICAL_ROUTING_PATH), { recursive: true });
+      const routingBytes = JSON.stringify(routing, null, 2) + "\n";
+      writeFileSync(CANONICAL_ROUTING_PATH, routingBytes);
+      mkdirSync(dirname(DSH_ROUTING_PATH), { recursive: true });
+      writeFileSync(DSH_ROUTING_PATH, routingBytes);
+      wroteRouting = true;
+    }
+    if (changedLiterals.length > 0) {
+      const patched = patchPresetFallbacks(presetText, changedLiterals);
+      backup = backupAndWrite(DSH_PRESET_PATH, patched);
+    }
+    if (opts.json) {
+      console.log(
+        JSON.stringify(
+          {
+            runtime: "dsh",
+            preset: DSH_PRESET_PATH,
+            routing: DSH_ROUTING_PATH,
+            profile: profile.name,
+            applied: wroteRouting || changedLiterals.length > 0,
+            wroteRouting,
+            backup,
+            routingState,
+            presetChanges: presetPlan.changes,
+            providerLimitations,
+          },
+          null,
+          2
+        )
+      );
+      return;
+    }
+  } else if (opts.json) {
     console.log(
       JSON.stringify(
         {
@@ -948,6 +1081,7 @@ function runDsh(opts, roster, profile, providers) {
           preset: DSH_PRESET_PATH,
           routing: DSH_ROUTING_PATH,
           profile: profile.name,
+          applied: false,
           routingState,
           presetChanges: presetPlan.changes,
           providerLimitations,
@@ -972,7 +1106,6 @@ function runDsh(opts, roster, profile, providers) {
   }
 
   console.log("\nPreset fallback defaults (trivially-safe literal updates only):");
-  const changedLiterals = presetPlan.changes.filter((c) => c.current !== null);
   if (changedLiterals.length === 0) {
     console.log("  [OK] fallback defaults already match the current profile");
   }
@@ -992,27 +1125,8 @@ function runDsh(opts, roster, profile, providers) {
   }
 
   if (opts.apply) {
-    // 1. routing.json (derived artifact, regenerated freely). The canonical
-    // preset is the source of truth; the dsh mirror copy stays byte-identical.
-    if (routingDiffers) {
-      mkdirSync(dirname(CANONICAL_ROUTING_PATH), { recursive: true });
-      const routingBytes = JSON.stringify(routing, null, 2) + "\n";
-      writeFileSync(CANONICAL_ROUTING_PATH, routingBytes);
-      mkdirSync(dirname(DSH_ROUTING_PATH), { recursive: true });
-      writeFileSync(DSH_ROUTING_PATH, routingBytes);
-      console.log(`\n✅ Wrote ${CANONICAL_ROUTING_PATH} (+ dsh mirror copy)`);
-    } else {
-      console.log(`\n✅ ${CANONICAL_ROUTING_PATH} already in sync.`);
-    }
-    // 2. preset fallback literals (backup first, only when a literal changes)
-    if (changedLiterals.length > 0) {
-      const patched = patchPresetFallbacks(presetText, changedLiterals);
-      const backup = backupAndWrite(DSH_PRESET_PATH, patched);
-      console.log(`✅ Updated ${changedLiterals.length} fallback literal(s) in ${DSH_PRESET_PATH}`);
-      console.log(`💾 Backup created: ${backup}`);
-    } else {
-      console.log("✅ Preset unchanged.");
-    }
+    console.log(routingDiffers ? `\n✅ Wrote ${CANONICAL_ROUTING_PATH} (+ dsh mirror copy)` : `\n✅ ${CANONICAL_ROUTING_PATH} already in sync.`);
+    console.log(changedLiterals.length > 0 ? `✅ Updated ${changedLiterals.length} fallback literal(s) in ${DSH_PRESET_PATH}` : "✅ Preset unchanged.");
   } else {
     console.log("\n✨ Dry-run complete. No changes written (use --apply to write).");
   }
@@ -1120,6 +1234,11 @@ function main() {
   else runList(opts, roster, profile);
 }
 
-if (process.argv[1] && resolve(process.argv[1]) === resolve(fileURLToPath(import.meta.url))) {
+const isMainEntry =
+  Boolean(process.argv[1]) &&
+  (process.platform === "win32"
+    ? resolve(process.argv[1]).toLowerCase() === resolve(fileURLToPath(import.meta.url)).toLowerCase()
+    : resolve(process.argv[1]) === resolve(fileURLToPath(import.meta.url)));
+if (isMainEntry) {
   main();
 }

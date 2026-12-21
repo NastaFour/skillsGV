@@ -92,11 +92,29 @@ for (let i = 0; i < args.length; i++) {
       summaryFile = args[++i];
     }
   } else if (a === "--compare") mode = "compare";
-  else if (a === "--skill") skillFilter = args[++i];
-  else if (a === "--agent-cmd") agentCmd = args[++i];
-  else if (a === "--judge-cmd") judgeCmd = args[++i];
-  else if (a === "--max-tasks") maxTasks = parseInt(args[++i], 10);
-  else if (a === "--timeout") timeoutMs = parseInt(args[++i], 10);
+  else if (a === "--skill") {
+    const val = args[++i];
+    if (!val || val.startsWith("-")) { console.error("--skill requires a skill name"); process.exit(2); }
+    skillFilter = val;
+  } else if (a === "--agent-cmd") {
+    const val = args[++i];
+    if (!val) { console.error("--agent-cmd requires a command string"); process.exit(2); }
+    agentCmd = val;
+  } else if (a === "--judge-cmd") {
+    const val = args[++i];
+    if (!val) { console.error("--judge-cmd requires a command string"); process.exit(2); }
+    judgeCmd = val;
+  } else if (a === "--max-tasks") {
+    const val = args[++i];
+    const parsed = parseInt(val, 10);
+    if (!val || Number.isNaN(parsed) || parsed <= 0) { console.error("--max-tasks requires a positive integer"); process.exit(2); }
+    maxTasks = parsed;
+  } else if (a === "--timeout") {
+    const val = args[++i];
+    const parsed = parseInt(val, 10);
+    if (!val || Number.isNaN(parsed) || parsed <= 0) { console.error("--timeout requires a positive integer"); process.exit(2); }
+    timeoutMs = parsed;
+  }
   else if (a === "--help" || a === "-h") {
     printHelp();
     process.exit(0);
@@ -170,14 +188,19 @@ function tokenizeCommand(command) {
   return tokens;
 }
 
-const winQuote = (value) => (/[\s"&|<>^]/.test(value) ? `"${value.replace(/"/g, '""')}"` : value);
+const winQuote = (value) => (/[\s"&|<>^%!]/.test(value) ? `"${value.replace(/"/g, '""')}"` : value);
 
 function spawnAgent(tokens, prompt, timeout) {
   const started = Date.now();
-  const options = { encoding: "utf8", timeout, maxBuffer: 16 * 1024 * 1024 };
-  let result = spawnSync(tokens[0], [...tokens.slice(1), prompt], options);
-  if (result.error && process.platform === "win32") {
-    const line = [tokens[0], ...tokens.slice(1), prompt].map(winQuote).join(" ");
+  const options = { encoding: "utf8", timeout, maxBuffer: 16 * 1024 * 1024, input: prompt };
+  let result = spawnSync(tokens[0], tokens.slice(1), options);
+  if (
+    result.error &&
+    process.platform === "win32" &&
+    (result.error.code === "ENOENT" || result.error.code === "EINVAL")
+  ) {
+    // Pass prompt via stdin only (never via cmd.exe argv) to prevent truncation/injection on multiline prompts.
+    const line = tokens.map(winQuote).join(" ");
     result = spawnSync(process.env.ComSpec || "cmd.exe", ["/d", "/s", "/c", line], options);
   }
   return {
@@ -224,7 +247,7 @@ function runLive() {
       const checks = item.expectations.map((exp) =>
         evaluateExpectation(exp, { text: run.stdout, prompt: item.prompt, root: REPO_ROOT })
       );
-      const ok = checks.every((c) => c.ok);
+      const ok = run.exitCode === 0 && checks.every((c) => c.ok);
       results.push({
         skill: suite.skill,
         evalId: item.id,
@@ -340,7 +363,7 @@ function runAb() {
 
   for (const r of abRun.results) {
     const icon = r.winner === "skill" ? "🏆 [Skill Win]" : r.winner === "bare" ? "⚠️  [Bare Win]" : "🤝 [Tie]";
-    console.log(`${icon} ${r.skill} :: ${r.taskId}`);
+    console.log(`${icon} ${r.skillName || r.skill} :: ${r.taskId}`);
     console.log(`    Bare: score ${r.bare.score}/5, ${r.bare.outputChars} chars, ${r.bare.durationMs}ms`);
     console.log(`    Skill: score ${r.skill.score}/5, ${r.skill.outputChars} chars, ${r.skill.durationMs}ms`);
   }

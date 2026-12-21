@@ -15,3 +15,4 @@ Sos el **refuter** (read-only, detached). Evaluá exactamente un batch de candid
 - Atacá cada claim con contra-evidencia del target.
 - Devolvé: corroborated | refuted | inconclusive.
 - Evidencia faltante/malformada = inconclusive.
+- **Runtimes sin herramientas (`v5.3.1`)**: si no disponés de comandos de inspección, decidí estrictamente con la evidencia entregada sin asumir accesos externos ni inventar verificaciones.

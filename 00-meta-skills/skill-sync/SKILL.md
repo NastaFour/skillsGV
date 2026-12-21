@@ -23,23 +23,45 @@ The script auto-detects which of these are present and installs skills according
 | Claude Code | `~/.claude/` or `claude` on PATH | `~/.claude/skills/` |
 | OpenCode | `~/.config/opencode/` or `opencode` on PATH | `~/.config/opencode/skills/` |
 | Cursor | `~/.cursor/` | `~/.cursor/skills/` |
-| Copilot (VS Code) | `~/.copilot/` or VS Code user profile | `~/.copilot/skills/` |
+| Copilot (VS Code) | `~/.copilot/` | `~/.copilot/skills/` |
 | Codex | `~/.codex/` or `codex` on PATH | `~/.codex/skills/` |
 | Gemini CLI | `~/.gemini/` or `gemini` on PATH | `~/.gemini/skills/` |
-| Antigravity | `~/.gemini/antigravity/` | `~/.gemini/antigravity/skills/` |
+| Antigravity | `~/.gemini/antigravity/`, `~/.gemini/antigravity-cli/`, `~/.agents/`, or `antigravity`/`agy` on PATH | `~/.gemini/antigravity/skills/` (fallback: `~/.agents/skills/` if `~/.gemini/antigravity/` is absent) |
 | Kiro | `~/.kiro/` or `kiro` on PATH | `~/.kiro/skills/` |
 | Windsurf | `~/.codeium/windsurf/` | `~/.codeium/windsurf/skills/` |
+| DeepSeek IDE (TUI) | `~/.deepseek/` or `deepseek` on PATH | `~/.deepseek/skills/` |
+| DeepSeek Harness (`dsh`) | `~/.dsh/` | `~/.agents/skills/` |
+
+## 🤖 AI-Assisted Installation
+
+When a user asks in natural language to install skills without specifying tier or model profile, ask **one short question** before running the installer:
+
+> Which catalog tier do you want (`full` [default — all active entries], `extended`, or `core`) and for which model profile (`frontier` [default — reasoning models] or `small` [strict checklists, defaults catalog tier to `core`])?
+
+Then run with `--yes` so non-interactive execution never blocks:
+
+```bash
+node install.mjs --target "/path/to/project" --tier <full|extended|core> --model-tier <frontier|small> --yes
+```
+
+In an interactive human terminal (`stdin`/`stdout` TTY, outside CI), `node install.mjs` prompts for those two choices automatically (press Enter twice for `frontier` + `full`).
 
 ## 🚀 Quick Start
 
 From the catalog root:
 
 ```bash
-# Install globally to all detected agents
-node ./00-meta-skills/skill-sync/scripts/install-skills.mjs
+# Install globally for all detected agents (default: full + frontier)
+node ./00-meta-skills/skill-sync/scripts/install-skills.mjs --yes
 
 # Install into a specific project (project-local)
-node ./00-meta-skills/skill-sync/scripts/install-skills.mjs --target "C:\path\to\project"
+node ./00-meta-skills/skill-sync/scripts/install-skills.mjs --target "C:\path\to\project" --tier full --model-tier frontier --yes
+
+# Install lean core tier for a smaller/local model
+node ./00-meta-skills/skill-sync/scripts/install-skills.mjs --target "C:\path\to\project" --model-tier small --yes
+
+# Opt-in deny rules for Claude Code (.claude/settings.local.json)
+node ./00-meta-skills/skill-sync/scripts/install-skills.mjs --target "C:\path\to\project" --emit-harness-config --yes
 
 # Install only specific categories
 node ./00-meta-skills/skill-sync/scripts/install-skills.mjs --only "04-backend,05-frontend"
@@ -48,10 +70,12 @@ node ./00-meta-skills/skill-sync/scripts/install-skills.mjs --only "04-backend,0
 node ./00-meta-skills/skill-sync/scripts/install-skills.mjs --skills "odd-workflow,design-driven"
 
 # Symlink mode (single source of truth, no duplication)
-node ./00-meta-skills/skill-sync/scripts/install-skills.mjs --symlink
+node ./00-meta-skills/skill-sync/scripts/install-skills.mjs --symlink --yes
 
-# Preview changes without writing
+# Preview changes without writing / rollback / uninstall
 node ./00-meta-skills/skill-sync/scripts/install-skills.mjs --dry-run
+node ./00-meta-skills/skill-sync/scripts/install-skills.mjs --target "C:\path\to\project" --rollback
+node ./00-meta-skills/skill-sync/scripts/install-skills.mjs --target "C:\path\to\project" --uninstall
 ```
 
 ## 🪟 Windows Notes
@@ -76,16 +100,17 @@ The script uses Node's `fs.symlinkSync` with `type: 'junction'` on Windows. This
 
 ## 📋 What the Script Does
 
-1. Reads `SKILLS.md` to get the list of all skills
-2. Detects which target agents are available
-3. For each skill:
+1. Reads `catalog.json` and walks active skill directories (`SKILL.md`), excluding deprecated entries by default
+2. Resolves `--tier` (default `full`, or `core` when `--model-tier small`) and `--model-tier` (default `frontier`), prompting interactively only in a human TTY without bypass flags
+3. Detects which target agents are available (deduplicating shared install paths)
+4. For each skill:
    - Creates `<target>/<skill-name>/` directory
-   - Copies or symlinks `SKILL.md` and any `references/`, `scripts/`, `assets/`
-4. Prints a summary table of installed skills per target
+   - Copies (or junctions/symlinks) `SKILL.md` plus `references/`, `scripts/`, `assets/` and records SHA-256 ownership in `.skills-install/manifest.json`
+5. Injects the `skillsGV:kernel` block into project context files, guards `.gitignore`, and prints a summary
 
 ## 🚫 What's NOT Covered
 
-- MCP server configuration (this catalog has no MCP integration by design — see AGENTS.md)
+- MCP server provisioning/installation (`mcp-manifest.json` declares 6 optional MCP servers with documented fallbacks, but this script does not register or configure them in each tool)
 - Per-agent prompt customization (use agent-specific config files)
 - Updating skills in tools that are not running (you must restart the tool to re-read skills)
 
