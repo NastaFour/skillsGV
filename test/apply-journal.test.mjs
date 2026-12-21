@@ -19,10 +19,11 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
-import { restoreDisplacedLock } from "../00-meta-skills/sdd-apply/scripts/apply-journal.mjs";
+import { recoverOrphanLock, restoreDisplacedLock } from "../00-meta-skills/sdd-apply/scripts/apply-journal.mjs";
 import {
   existsSync,
   mkdirSync,
+  readdirSync,
   readFileSync,
   rmSync,
   utimesSync,
@@ -69,7 +70,7 @@ function recordedEvents(eventsPath) {
 }
 
 test("two concurrent recoverers of one stale orphan lock: exactly one wins", async () => {
-  const ROUNDS = 5;
+  const ROUNDS = 10;
   for (let round = 0; round < ROUNDS; round++) {
     const s = makeScratch();
     try {
@@ -115,6 +116,21 @@ test("a FRESH lock held by a live writer is never recovered", async () => {
     assert.equal(r.code, 3, `expected busy exit 3, got ${r.code}: ${r.stderr}`);
     assert.ok(readFileSync(s.lockPath, "utf8").includes(freshToken), "fresh lock must stay untouched");
     assert.equal(recordedEvents(s.eventsPath).length, 0, "no event may be appended while another writer holds the lock");
+  } finally {
+    rmSync(s.root, { recursive: true, force: true });
+  }
+});
+
+test("recoverOrphanLock refuses to steal a fresh live lock replaced after an earlier staleness check", () => {
+  const s = makeScratch();
+  try {
+    const livePayload = JSON.stringify({ pid: process.pid, ts: new Date().toISOString(), host: "live", token: "live-token-toctou" });
+    writeFileSync(s.lockPath, livePayload, "utf8");
+    const recovered = recoverOrphanLock({ dir: s.dir, lockPath: s.lockPath }, 60_000);
+    assert.equal(recovered, false, "recoverOrphanLock must refuse to steal a fresh lock");
+    assert.equal(readFileSync(s.lockPath, "utf8"), livePayload, "fresh live lock must stay byte-identical");
+    const stealFiles = readdirSync(s.dir).filter((name) => name.includes(".steal-"));
+    assert.equal(stealFiles.length, 0, `unexpected .steal-* files left behind: ${stealFiles.join(", ")}`);
   } finally {
     rmSync(s.root, { recursive: true, force: true });
   }

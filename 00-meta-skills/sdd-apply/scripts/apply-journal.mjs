@@ -47,7 +47,7 @@
  */
 import { createHash, randomUUID } from "node:crypto";
 import {
-  closeSync, existsSync, fsyncSync, mkdirSync, openSync, readFileSync,
+  closeSync, existsSync, fstatSync, fsyncSync, mkdirSync, openSync, readFileSync,
   renameSync, statSync, truncateSync, unlinkSync, writeFileSync, writeSync,
 } from "node:fs";
 import { hostname } from "node:os";
@@ -216,13 +216,43 @@ export function restoreDisplacedLock(paths, stealPath) {
  * blindly removed; it fails closed with exit 3 so a live writer's lock can
  * never be mistaken for an orphan.
  */
-function recoverOrphanLock(paths, staleMs) {
+/**
+ * Read mtimeMs and parsed token from the exact same inode via one open fd,
+ * closing before returning so Windows never hits EBUSY on a subsequent rename.
+ */
+function readLockSnapshot(lockPath) {
+  let fd;
+  try {
+    fd = openSync(lockPath, "r");
+  } catch (err) {
+    if (err.code === "ENOENT") return { missing: true, mtimeMs: 0, token: null };
+    throw err;
+  }
+  try {
+    const st = fstatSync(fd);
+    let token = null;
+    try {
+      const parsed = JSON.parse(readFileSync(fd, "utf8"));
+      token = typeof parsed.token === "string" ? parsed.token : null;
+    } catch {
+      token = null;
+    }
+    return { missing: false, mtimeMs: st.mtimeMs, token };
+  } finally {
+    closeSync(fd);
+  }
+}
+
+export function recoverOrphanLock(paths, staleMs) {
   emit(`recovering orphan lock older than ${staleMs} ms: ${paths.lockPath}`);
-  if (!existsSync(paths.lockPath)) {
+  const snap = readLockSnapshot(paths.lockPath);
+  if (snap.missing) {
     return false; // stale lock vanished before we could read it -> retry loop with --wait
   }
-  const staleToken = readLockToken(paths.lockPath);
-  if (!staleToken) {
+  if (Date.now() - snap.mtimeMs <= staleMs) {
+    return false; // already replaced by a fresh live lock -> never rename or steal it
+  }
+  if (!snap.token) {
     if (!existsSync(paths.lockPath)) return false;
     throw new JournalError(3, `orphan lock has no readable token; remove it manually after checking no writer is active: ${paths.lockPath}`);
   }
@@ -235,10 +265,10 @@ function recoverOrphanLock(paths, staleMs) {
     }
     throw err;
   }
-  if (readLockToken(stealPath) !== staleToken) {
-    // We displaced a lock that was NOT the stale one we inspected: it belongs
-    // to a live writer. Restore it (best effort), then back off as contention
-    // either way — never take ownership on top of a displaced live writer.
+  if (readLockToken(stealPath) !== snap.token || !isStaleLock(stealPath, staleMs)) {
+    // We displaced a lock that was NOT the stale one we inspected (or a fresh
+    // lock slipped in between readLockSnapshot and renameSync): restore it and
+    // back off as contention — never take ownership on top of a live writer.
     restoreDisplacedLock(paths, stealPath);
     throw new JournalError(3, `lost orphan-lock recovery race at ${paths.lockPath} (use --wait <ms>)`);
   }
@@ -372,9 +402,14 @@ export function loadSnapshot(snapshotPath) {
 }
 
 export function persistSnapshot(paths, state) {
-  const tmp = `${paths.snapshotPath}.tmp`;
-  writeFileSync(tmp, `${JSON.stringify(state, null, 2)}\n`, "utf8");
-  renameSync(tmp, paths.snapshotPath); // atomic replace (MoveFileEx REPLACE_EXISTING)
+  const tmp = `${paths.snapshotPath}.${process.pid}-${randomUUID()}.tmp`;
+  try {
+    writeFileSync(tmp, `${JSON.stringify(state, null, 2)}\n`, "utf8");
+    renameSync(tmp, paths.snapshotPath); // atomic replace (MoveFileEx REPLACE_EXISTING)
+  } catch (err) {
+    try { unlinkSync(tmp); } catch { /* best effort cleanup */ }
+    throw err;
+  }
 }
 
 const stableStringify = (value) => {
