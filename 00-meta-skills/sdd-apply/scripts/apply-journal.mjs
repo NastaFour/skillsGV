@@ -163,7 +163,18 @@ function readLockToken(lockPath) {
  * lockless next to an interloper, i.e. two concurrent writers.
  */
 export function restoreDisplacedLock(paths, stealPath) {
-  const displaced = readFileSync(stealPath);
+  let displaced;
+  try {
+    displaced = readFileSync(stealPath);
+  } catch (err) {
+    if (
+      err.code === "ENOENT" ||
+      (process.platform === "win32" && (err.code === "EPERM" || err.code === "EACCES"))
+    ) {
+      return false; // already deleted by its legitimate owner (e.g. Windows NTFS handle-delete race)
+    }
+    throw err;
+  }
   for (let attempt = 1; attempt <= LOCK_RESTORE_ATTEMPTS; attempt++) {
     let fd;
     try {
@@ -192,7 +203,11 @@ export function restoreDisplacedLock(paths, stealPath) {
       try { unlinkSync(paths.lockPath); } catch { /* best effort: drop our partial restore */ }
       throw writeErr;
     }
-    unlinkSync(stealPath); // canonical slot holds the original bytes again
+    try {
+      unlinkSync(stealPath); // canonical slot holds the original bytes again
+    } catch (err) {
+      if (err.code !== "ENOENT") throw err;
+    }
     return true;
   }
 }
@@ -225,7 +240,12 @@ function readLockSnapshot(lockPath) {
   try {
     fd = openSync(lockPath, "r");
   } catch (err) {
-    if (err.code === "ENOENT") return { missing: true, mtimeMs: 0, token: null };
+    if (
+      err.code === "ENOENT" ||
+      (process.platform === "win32" && (err.code === "EPERM" || err.code === "EACCES"))
+    ) {
+      return { missing: true, mtimeMs: 0, token: null };
+    }
     throw err;
   }
   try {
@@ -265,14 +285,24 @@ export function recoverOrphanLock(paths, staleMs) {
     }
     throw err;
   }
-  if (readLockToken(stealPath) !== snap.token || !isStaleLock(stealPath, staleMs)) {
+  const stolen = readLockSnapshot(stealPath);
+  if (stolen.missing) {
+    // On Windows NTFS, an owner's unlinkSync handle opened before our renameSync
+    // deletes stealPath out from under us (STATUS_DELETE_PENDING / ENOENT).
+    return false;
+  }
+  if (stolen.token !== snap.token || Date.now() - stolen.mtimeMs <= staleMs) {
     // We displaced a lock that was NOT the stale one we inspected (or a fresh
     // lock slipped in between readLockSnapshot and renameSync): restore it and
     // back off as contention — never take ownership on top of a live writer.
     restoreDisplacedLock(paths, stealPath);
     throw new JournalError(3, `lost orphan-lock recovery race at ${paths.lockPath} (use --wait <ms>)`);
   }
-  unlinkSync(stealPath); // stale lock legitimately disposed of
+  try {
+    unlinkSync(stealPath); // stale lock legitimately disposed of
+  } catch (err) {
+    if (err.code !== "ENOENT") throw err;
+  }
   return true;
 }
 
@@ -292,7 +322,11 @@ function acquireLock(paths, { waitMs = 0, staleMs = DEFAULT_STALE_MS } = {}) {
       }
       return token;
     } catch (err) {
-      if (err.code !== "EEXIST") throw err;
+      const transientWinContention =
+        process.platform === "win32" &&
+        (err.code === "EPERM" || err.code === "EACCES") &&
+        existsSync(paths.lockPath);
+      if (err.code !== "EEXIST" && !transientWinContention) throw err;
       if (isStaleLock(paths.lockPath, staleMs)) {
         const recovered = recoverOrphanLock(paths, staleMs);
         if (recovered) continue;

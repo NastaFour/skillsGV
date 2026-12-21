@@ -136,6 +136,18 @@ test("recoverOrphanLock refuses to steal a fresh live lock replaced after an ear
   }
 });
 
+test("restoreDisplacedLock returns false cleanly when stealPath already vanished on Windows handle-delete", () => {
+  const s = makeScratch();
+  try {
+    const vanishedSteal = join(s.dir, "journal.lock.steal-vanished");
+    const restored = restoreDisplacedLock({ dir: s.dir, lockPath: s.lockPath }, vanishedSteal);
+    assert.equal(restored, false, "missing stealPath must return false without throwing ENOENT");
+    assert.equal(existsSync(s.lockPath), false, "journal.lock must remain absent");
+  } finally {
+    rmSync(s.root, { recursive: true, force: true });
+  }
+});
+
 test("an unparseable stale orphan fails closed instead of being blindly removed", async () => {
   const s = makeScratch();
   try {
