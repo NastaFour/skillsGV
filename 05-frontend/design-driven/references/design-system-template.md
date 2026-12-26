@@ -40,6 +40,8 @@ craft_budget:
 
 ## Capability & Skill Manifest
 
+<!-- Only list skills that will actually be read and executed in this session (zero decorative entries). -->
+
 ```yaml
 chassis: H # A-H
 phase1_discovery_skills: ["design-system-tokens", "storybrand-messaging", "page-cro"] # <= 5 DNA/tokens/CRO/copy/asset skills

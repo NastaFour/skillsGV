@@ -5,7 +5,7 @@ license: MIT
 compatibility: "Compatible with Gentle-AI 5.3.0+, Remotion, Motion Canvas, Manim, Three.js/R3F, Playwright, FFmpeg. Requires Node 20+ and pnpm 9+."
 allowed-tools: Read Write Bash(ffmpeg:*,node:*,pnpm:*)
 metadata:
-  trigger: ["motion video", "video pipeline", "motion pipeline", "animar video", "video animado", "motion graphics", "intro", "outro", "remotion", "motion canvas", "manim", "motion studio", "explainer video", "mp4 export"]
+  trigger: ["motion video", "video pipeline", "motion pipeline", "animar video", "video animado", "motion graphics", "intro", "outro", "remotion", "motion canvas", "manim", "motion studio", "explainer video", "mp4 export", "demo video", "product reel", "screen recording", "grabar video", "video promocional web"]
   scope: [global, project]
   version: "1.1.0"
   author: skillsGV
@@ -47,5 +47,6 @@ Exporting a video file (`MP4`/`WebM`/`GIF`) activates this skill. Live interacti
 - [`references/motion-studio-22.md`](references/motion-studio-22.md) — Complete 22-repository reference guide across Tiers A–D.
 - [`references/remotion-and-motion-canvas.md`](references/remotion-and-motion-canvas.md) — Idiomatic Remotion `<Composition>`/`<Series>`/Zod props, Motion Canvas generators, and Manim patterns.
 - [`references/explainer-and-25d-parallax.md`](references/explainer-and-25d-parallax.md) — Code-driven explainer videos (Three.js/Canvas/Konva/Two.js), 60fps 2.5D RGBA parallax, and tactile physical motion (`affordance`/`anime.js`).
+- [`references/playwright-product-demo.md`](references/playwright-product-demo.md) — Smooth live-app Playwright product demo reels (production build, `1280×720` HD, Bezier cursor overlay, click ripples, quintic scroll, mandatory frame review).
 - [`../../05-frontend/web-animation-sources/SKILL.md`](../../05-frontend/web-animation-sources/SKILL.md) — Curated web animation inspiration index.
 - [`../../04-backend/mcp-integration/SKILL.md`](../../04-backend/mcp-integration/SKILL.md) — MCP asset tooling integration.

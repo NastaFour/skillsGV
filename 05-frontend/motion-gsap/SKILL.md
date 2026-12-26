@@ -32,6 +32,8 @@ For cases that exceed Motion: complex timelines, SVG morphing, text splitting, l
 - **Never** create ScrollTrigger without cleanup (memory leak)
 - **Always** use `gsap.matchMedia()` for responsive + reduced-motion
 - **Never** use free GSAP plugins (SplitText, MorphSVG) in production without Club GSAP license
+- **Transform-wrapper isolation**: Never animate `scale`, `x`, or `y` directly on a node positioned with `-translate-x-1/2 -translate-y-1/2` (GSAP overwrites the centering transform). Animate an inner wrapper and finish tweens with `clearProps: "transform"`.
+- **Never trap critical content at `opacity: 0` behind `ScrollTrigger`**: On pages with `#anchor` jumps, tabs, or full-page captures, animate `transform` (`y`/`x`) only or guarantee an immediate visible state so sections never stall at `opacity: 0.01`.
 
 ## 🛠️ Workflow
 

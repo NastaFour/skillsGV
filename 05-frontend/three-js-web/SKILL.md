@@ -30,6 +30,7 @@ El stack 3D web como una sola unidad: three.js es el motor WebGL, react-three-fi
 - **Never** crear geometrías/materiales dentro de `useFrame` (ejecuta 60×/segundo)
 - **Always** limitar `dpr` (`<Canvas dpr={[1, 2]}>`) en pantallas de alta densidad
 - **Always** respetar `prefers-reduced-motion` en cámaras y animaciones de escena
+- **Hardware-aware idle loop**: Cuando uses `frameloop="demand"` con ticks ambientales (`invalidate()` en `useFrame`), detectá renderizadores por software (`WEBGL_debug_renderer_info` que coincida con `SwiftShader`/`llvmpipe`) y `document.visibilityState === "visible"` para asentarte a 0% CPU en E2E/CI headless y pestañas ocultas en vez de colgar `ReadPixels`.
 
 ## 🛠️ Workflow
 
