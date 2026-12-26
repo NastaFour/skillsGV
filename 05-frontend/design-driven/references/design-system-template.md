@@ -56,6 +56,13 @@ gates: ["verify-frontend-gates", "ui-diff", "legacy-scan"]
 
 ## 1. Dirección Estética y Reglas Generativas
 
+```text
+Design Read:
+1. Direction/Chassis: [Archetype A-H] — [Target audience & Think-Outside-the-Box thesis]
+2. Hierarchy & Tokens: [--surface-*, --text-*, --accent-*, --border-* in OKLCH + typographic scale]
+3. Craft Signature: [3 mechanical rules + focal zone signature [Beyond-Baseline: <reason>]]
+```
+
 - **Chasis Arquetípico**: `[Technical Monograph | Industrial Spec-Sheet | The Gallery | The Kinetic Utility | The Precision Instrument | The Humanist Companion | The System Native | Bespoke]`
 - **Vector Triaxial de Diales**:
   - `DESIGN_VARIANCE`: [1-10]

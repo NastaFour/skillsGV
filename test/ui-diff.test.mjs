@@ -309,4 +309,21 @@ test("v4.2: ui-diff detects sibling-overlap, stuck-low-opacity, nav-item-wrap, a
   assert.equal(clean.ok, true);
   assert.equal(clean.errors, 0);
   assert.equal(clean.warnings, 0);
+
+  // Workflow R2 regression checks: CLI preset/theme/flag validation + dimmed opacity <= 0.15 + non-numeric guard
+  assert.equal(runCli(UI_DIFF_CLI, ["--url", "http://127.0.0.1:49999", "--viewports", "bogus"]).code, 2);
+  assert.equal(runCli(UI_DIFF_CLI, ["--url", "http://127.0.0.1:49999", "--themes", "sepia"]).code, 2);
+  assert.equal(runCli(UI_DIFF_CLI, ["--url", "--json"]).code, 2);
+
+  const dimmedAndBad = evaluateDomGeometry({
+    viewportName: "mobile",
+    viewport: { width: 390, height: 844 },
+    scrollWidth: 390,
+    clientWidth: 390,
+    stuckLowOpacityNodes: [
+      { selector: "article.dimmed", opacity: 0.5, textPreview: "Intentionally dimmed card" },
+      { selector: "section.bad-null", opacity: null, textPreview: "Missing opacity value" },
+    ],
+  });
+  assert.equal(dimmedAndBad.errors, 0, `dimmed opacity=0.5 and null opacity must not fail: ${JSON.stringify(dimmedAndBad.issues)}`);
 });

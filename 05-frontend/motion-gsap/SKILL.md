@@ -26,12 +26,10 @@ For cases that exceed Motion: complex timelines, SVG morphing, text splitting, l
 
 ## 🚦 Hard Rules
 
-- **Always** use `useGSAP()` hook (not `useEffect`) for React cleanup
-- **Always** wrap animations in `gsap.context()` for scoped cleanup
-- **Always** call `ctx.revert()` on unmount
+- **Always** use `useGSAP()` in React (it wraps `gsap.context()` and auto-reverts on unmount), OR use manual `gsap.context()` + `ctx.revert()` when not using `useGSAP()`
 - **Never** create ScrollTrigger without cleanup (memory leak)
 - **Always** use `gsap.matchMedia()` for responsive + reduced-motion
-- **Never** use free GSAP plugins (SplitText, MorphSVG) in production without Club GSAP license
+- **GSAP 3.13+ licensing**: Core GSAP and formerly Club plugins (`SplitText`, `MorphSVG`, `DrawSVG`, `ScrollSmoother`) are free for standard commercial use under Webflow's GSAP license — still check official license terms for competing visual-animation tools.
 - **Transform-wrapper isolation**: Never animate `scale`, `x`, or `y` directly on a node positioned with `-translate-x-1/2 -translate-y-1/2` (GSAP overwrites the centering transform). Animate an inner wrapper and finish tweens with `clearProps: "transform"`.
 - **Never trap critical content at `opacity: 0` behind `ScrollTrigger`**: On pages with `#anchor` jumps, tabs, or full-page captures, animate `transform` (`y`/`x`) only or guarantee an immediate visible state so sections never stall at `opacity: 0.01`.
 
@@ -43,7 +41,7 @@ For cases that exceed Motion: complex timelines, SVG morphing, text splitting, l
 4. Read React integration: [gsap-react.md](references/gsap-react.md)
 5. Run the checker:
    ```bash
-   node 05-frontend/motion-gsap/scripts/check-gsap.mjs
+   node 05-frontend/motion-gsap/scripts/check-gsap.mjs --srcDir src
    ```
 
 ## 📚 References

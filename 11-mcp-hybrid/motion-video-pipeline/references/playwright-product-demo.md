@@ -18,5 +18,5 @@ Use this playbook when capturing a polished showcase video of a **live web app**
 ## 3. Verification & Cleanup
 
 - Assert `0` `console.error` / `pageerror` events during the run.
-- Extract representative frames (or inspect the video directly with `read_file`) before delivering to confirm crisp framing, legible text, smooth cursor flow, and zero dev overlays.
+- Extract representative frames (or inspect the video directly with the host file/image read tool `Read` / `read_file`) before delivering to confirm crisp framing, legible text, smooth cursor flow, and zero dev overlays.
 - Always shut down the temporary server and remove isolated temp data files when finished.

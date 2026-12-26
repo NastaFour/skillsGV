@@ -20,23 +20,87 @@ if (srcDirs.length === 0) {
 
 const issues = [];
 
+/**
+ * Strip comments while preserving newlines (so reported line numbers stay exact)
+ * and respecting quoted strings / url(...) so `https://` is never truncated.
+ */
+function stripCommentsPreservingLines(src, isCss) {
+  let out = "";
+  let inStr = null;
+  let inBlock = false;
+  let inLine = false;
+  for (let i = 0; i < src.length; i++) {
+    const ch = src[i];
+    const next = src[i + 1];
+    if (inBlock) {
+      if (ch === "*" && next === "/") {
+        inBlock = false;
+        out += "  ";
+        i++;
+      } else {
+        out += ch === "\n" ? "\n" : " ";
+      }
+      continue;
+    }
+    if (inLine) {
+      if (ch === "\n") {
+        inLine = false;
+        out += "\n";
+      } else {
+        out += " ";
+      }
+      continue;
+    }
+    if (inStr) {
+      out += ch;
+      if (ch === "\\" && next !== undefined) {
+        out += next;
+        i++;
+      } else if (ch === inStr) {
+        inStr = null;
+      }
+      continue;
+    }
+    if (ch === '"' || ch === "'" || (!isCss && ch === "`")) {
+      inStr = ch;
+      out += ch;
+      continue;
+    }
+    if (ch === "/" && next === "*") {
+      inBlock = true;
+      out += "  ";
+      i++;
+      continue;
+    }
+    if (!isCss && ch === "/" && next === "/") {
+      inLine = true;
+      out += "  ";
+      i++;
+      continue;
+    }
+    out += ch;
+  }
+  return out;
+}
+
 for (const srcDir of srcDirs) {
   const files = walkFiles(srcDir, (name) => /\.(t|j)sx?$|\.css$/.test(name));
   for (const file of files) {
     const content = readFileUtf8(file);
+    const isCss = /\.css$/i.test(file);
+    const stripped = stripCommentsPreservingLines(content, isCss);
     const relFile = relative(process.cwd(), file);
-    const lines = content.split("\n");
+    const lines = stripped.split("\n");
 
     let keyframesDepth = 0;
+    let pendingKeyframesOpen = false;
     for (let i = 0; i < lines.length; i++) {
-      const line = lines[i];
-      const codeOnly = line.replace(/\/\*[\s\S]*?\*\//g, "").replace(/\/\/[^\n]*/g, "");
-      const enteringKeyframes = keyframesDepth === 0 && /@keyframes\b/i.test(codeOnly);
+      const codeOnly = lines[i];
 
       // backdrop-blur without @supports fallback
-      if (/backdrop-filter|backdrop-blur/i.test(line)) {
+      if (/backdrop-filter|backdrop-blur/i.test(codeOnly)) {
         // Check if file has @supports fallback
-        if (!/@supports\s+not/i.test(content)) {
+        if (!/@supports\s+not/i.test(stripped)) {
           issues.push({
             severity: "warning",
             check: "no-backup-fallback",
@@ -46,8 +110,12 @@ for (const srcDir of srcDirs) {
         }
       }
 
-      // opacity on background without color (skip transitions defined inside @keyframes blocks)
-      if (keyframesDepth === 0 && !enteringKeyframes && /opacity:\s*0\.[1-5]/.test(codeOnly) && !/background|bg-|color/i.test(codeOnly)) {
+      // opacity on background without color (skip keyframes blocks, including vendor-prefixed)
+      const kfMatch = keyframesDepth === 0 && !pendingKeyframesOpen ? codeOnly.match(/@(?:-\w+-)?keyframes\b/i) : null;
+      const startTrackingAt = kfMatch ? kfMatch.index : -1;
+      const insideKeyframesLine = keyframesDepth > 0 || pendingKeyframesOpen || kfMatch !== null;
+
+      if (!insideKeyframesLine && /opacity:\s*0\.[1-5]/.test(codeOnly) && !/background|bg-|color/i.test(codeOnly)) {
         issues.push({
           severity: "info",
           check: "opacity-without-bg",
@@ -57,7 +125,7 @@ for (const srcDir of srcDirs) {
       }
 
       // filter: blur on potentially large elements
-      if (/filter:\s*blur\(/i.test(line) && !/backdrop-filter/i.test(line)) {
+      if (/filter:\s*blur\(/i.test(codeOnly) && !/backdrop-filter/i.test(codeOnly)) {
         issues.push({
           severity: "warning",
           check: "filter-blur-performance",
@@ -66,10 +134,17 @@ for (const srcDir of srcDirs) {
         });
       }
 
-      if (enteringKeyframes || keyframesDepth > 0) {
-        const opens = (codeOnly.match(/\{/g) || []).length;
-        const closes = (codeOnly.match(/\}/g) || []).length;
-        keyframesDepth = Math.max(0, keyframesDepth + opens - closes);
+      if (kfMatch) pendingKeyframesOpen = true;
+      if (pendingKeyframesOpen || keyframesDepth > 0) {
+        const scanFrom = startTrackingAt >= 0 ? startTrackingAt : 0;
+        for (let c = scanFrom; c < codeOnly.length; c++) {
+          if (codeOnly[c] === "{") {
+            keyframesDepth++;
+            pendingKeyframesOpen = false;
+          } else if (codeOnly[c] === "}" && keyframesDepth > 0) {
+            keyframesDepth--;
+          }
+        }
       }
     }
   }

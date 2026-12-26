@@ -98,21 +98,31 @@ for (const srcDir of srcDirs) {
         });
       }
 
-      // Animations > 500ms (allow <= 1000ms for kinetic/theatrical animations like preloaders, page-flips, sheens)
-      if (/(?:animation|transition)[^;]*\b(\d{3,})ms\b/i.test(line)) {
-        const match = line.match(/(?:animation|transition)[^;]*\b(\d{3,})ms\b/i);
-        const ms = match ? parseInt(match[1], 10) : 0;
-        const isKineticPath = /(?:^|[\\/])kinetic[\\/]/i.test(relFile);
-        const isTheatricalAnim = /\banimation\b/i.test(line) && /\b(?:preloader|page[-_]?flip|flip|sheen|ambient|sonar|ripple|wave|drift|float|pulse)\b/i.test(line);
-        const limit = (isKineticPath || isTheatricalAnim) && !/\btransition\b/i.test(line) ? 1000 : 500;
-        if (match && ms > limit) {
-          issues.push({
-            severity: "info",
-            check: "long-duration",
-            msg: `Animation duration ${ms}ms is > ${limit}ms. Keep UI animations under 400ms (feels slow).`,
-            file: relFile,
-            line: i + 1,
-          });
+      // Animations > 500ms (inspect each `;`-separated declaration independently; allow <= 1000ms for kinetic/theatrical animations)
+      const isKineticPath = /(?:^|[\\/])kinetic[\\/]/i.test(file);
+      for (const decl of line.split(";")) {
+        if (!/(?:animation|transition)/i.test(decl)) continue;
+        const isTransitionDecl = /\btransition(?:Duration|-[a-z-]+)?\s*:/i.test(decl);
+        const isAnimDecl = /\banimation(?:Duration|-[a-z-]+)?\s*:/i.test(decl);
+        if (!isTransitionDecl && !isAnimDecl) continue;
+        const isTheatricalAnim =
+          isAnimDecl &&
+          !isTransitionDecl &&
+          /\b(?:preloader|page[-_]?flip|flip|sheen|ambient|sonar|ripple|wave|drift|float|pulse)\b/i.test(decl);
+        const limit = (isKineticPath || isTheatricalAnim) && !isTransitionDecl ? 1000 : 500;
+        const msMatches = decl.matchAll(/\b(\d{3,})ms\b/gi);
+        for (const m of msMatches) {
+          const ms = parseInt(m[1], 10);
+          if (ms > limit) {
+            issues.push({
+              severity: "info",
+              check: "long-duration",
+              msg: `Animation duration ${ms}ms is > ${limit}ms. Keep UI animations under 400ms (feels slow).`,
+              file: relFile,
+              line: i + 1,
+            });
+            break;
+          }
         }
       }
     }
