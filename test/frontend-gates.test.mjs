@@ -281,3 +281,45 @@ test("check-motion-a11y: recognizes global CSS prefers-reduced-motion for CSS tr
   assert.equal(reducedIssues.length, 1, `Expected only SpringBox.tsx to warn, got: ${JSON.stringify(reducedIssues)}`);
   assert.match(reducedIssues[0].file, /SpringBox\.tsx$/);
 });
+
+test("v4.2: check-effects skips opacity inside @keyframes while flagging static opacity; check-motion-a11y allows <=1000ms kinetic animations", (t) => {
+  const dir = makeFixture(t, "skillsgv-v42-fx-");
+  mkdirSync(join(dir, "kinetic"), { recursive: true });
+  mkdirSync(join(dir, "components"), { recursive: true });
+  writeFileSync(
+    join(dir, "styles.css"),
+    [
+      "@keyframes fadeIn {",
+      "  0% { opacity: 0.2; }",
+      "  100% { opacity: 1; }",
+      "}",
+      ".ghost { opacity: 0.3; }",
+      "@media (prefers-reduced-motion: reduce) { * { animation-duration: 0ms !important; } }",
+    ].join("\n") + "\n",
+    "utf8"
+  );
+  writeFileSync(
+    join(dir, "kinetic", "BookFlip.css"),
+    ".book-page { animation: pageFlip 720ms ease both; }\n",
+    "utf8"
+  );
+  writeFileSync(
+    join(dir, "components", "Button.css"),
+    ".btn { transition: opacity 700ms ease; }\n",
+    "utf8"
+  );
+
+  const fxRes = runScript("05-frontend/visual-effects/scripts/check-effects.mjs", ["--srcDir", dir, "--json"]);
+  assert.equal(fxRes.code, 0, fxRes.stderr || fxRes.stdout);
+  const fxJson = JSON.parse(fxRes.stdout);
+  const opacityIssues = fxJson.issues.filter((i) => i.check === "opacity-without-bg");
+  assert.equal(opacityIssues.length, 1, `Expected only .ghost line to flag, got: ${JSON.stringify(opacityIssues)}`);
+  assert.equal(opacityIssues[0].line, 5);
+
+  const moRes = runScript("05-frontend/motion-accessibility/scripts/check-motion-a11y.mjs", ["--srcDir", dir, "--json"]);
+  assert.equal(moRes.code, 0, moRes.stderr || moRes.stdout);
+  const moJson = JSON.parse(moRes.stdout);
+  const longIssues = moJson.issues.filter((i) => i.check === "long-duration");
+  assert.equal(longIssues.length, 1, `Expected only Button.css transition 700ms to flag, got: ${JSON.stringify(longIssues)}`);
+  assert.match(longIssues[0].file, /Button\.css$/);
+});

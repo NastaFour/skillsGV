@@ -27,8 +27,11 @@ for (const srcDir of srcDirs) {
     const relFile = relative(process.cwd(), file);
     const lines = content.split("\n");
 
+    let keyframesDepth = 0;
     for (let i = 0; i < lines.length; i++) {
       const line = lines[i];
+      const codeOnly = line.replace(/\/\*[\s\S]*?\*\//g, "").replace(/\/\/[^\n]*/g, "");
+      const enteringKeyframes = keyframesDepth === 0 && /@keyframes\b/i.test(codeOnly);
 
       // backdrop-blur without @supports fallback
       if (/backdrop-filter|backdrop-blur/i.test(line)) {
@@ -43,8 +46,8 @@ for (const srcDir of srcDirs) {
         }
       }
 
-      // opacity on background without color
-      if (/opacity:\s*0\.[1-5]/.test(line) && !/background|bg-|color/i.test(line)) {
+      // opacity on background without color (skip transitions defined inside @keyframes blocks)
+      if (keyframesDepth === 0 && !enteringKeyframes && /opacity:\s*0\.[1-5]/.test(codeOnly) && !/background|bg-|color/i.test(codeOnly)) {
         issues.push({
           severity: "info",
           check: "opacity-without-bg",
@@ -61,6 +64,12 @@ for (const srcDir of srcDirs) {
           msg: `filter: blur() is a performance killer on large elements. Use backdrop-filter instead (GPU-accelerated).`,
           file: relFile, line: i + 1,
         });
+      }
+
+      if (enteringKeyframes || keyframesDepth > 0) {
+        const opens = (codeOnly.match(/\{/g) || []).length;
+        const closes = (codeOnly.match(/\}/g) || []).length;
+        keyframesDepth = Math.max(0, keyframesDepth + opens - closes);
       }
     }
   }

@@ -43,7 +43,7 @@ Options:
   --port <n>           Port when using --cmd (default: 4321)
   --mode <m>           auto | capture | diff (default: auto)
   --outDir <dir>       Output directory for PNGs & report (default: .ui-diff)
-  --viewports <list>   Comma-separated presets: desktop,mobile (default: desktop,mobile)
+  --viewports <list>   Comma-separated presets: desktop,mobile,compact,wide (default: desktop,mobile)
   --themes <list>      Comma-separated themes: light,dark (default: light,dark)
   --ready-timeout <ms> Dev server HTTP timeout in ms (default: 30000)
   --max-diff-percent <n> Fail if pixel diff changedPercent exceeds <n>% in diff mode
@@ -182,6 +182,43 @@ export function evaluateDomGeometry(metrics) {
     });
   }
 
+  for (const pair of metrics?.absoluteOverlapPairs || []) {
+    const ow = Number(pair?.overlapWidth ?? 0);
+    const oh = Number(pair?.overlapHeight ?? 0);
+    if (ow > 4 && oh > 4) {
+      issues.push({
+        severity: "error",
+        check: "sibling-overlap",
+        viewport: vpName,
+        selector: `${pair.a} <-> ${pair.b}`,
+        msg: `Positioned siblings overlap by ${Math.round(ow)}x${Math.round(oh)}px (${pair.a} <-> ${pair.b}).`,
+      });
+    }
+  }
+
+  for (const node of metrics?.stuckLowOpacityNodes || []) {
+    const op = Number(node?.opacity);
+    if (!Number.isNaN(op) && op < 0.9) {
+      issues.push({
+        severity: "error",
+        check: "stuck-low-opacity",
+        viewport: vpName,
+        selector: node.selector,
+        msg: `Content block ${node.selector} stuck at opacity=${op.toFixed(2)} ("${(node.textPreview || "").slice(0, 40)}").`,
+      });
+    }
+  }
+
+  for (const item of metrics?.wrappedNavItems || []) {
+    issues.push({
+      severity: vp.width <= 480 ? "error" : "warning",
+      check: "nav-item-wrap",
+      viewport: vpName,
+      selector: item.selector,
+      msg: `Nav item ${item.selector} wraps onto ${item.lines || "multiple"} line(s) (h=${Math.round(item.height || 0)}px, "${(item.textPreview || "").slice(0, 32)}").`,
+    });
+  }
+
   const errors = issues.filter((i) => i.severity === "error").length;
   const warnings = issues.filter((i) => i.severity === "warning").length;
   return { ok: errors === 0, errors, warnings, issues };
@@ -223,15 +260,13 @@ export function evaluateVisualDiffs(diffResults, maxDiffPercent = null) {
 export async function resolvePlaywright(cwd = process.cwd()) {
   const candidates = [cwd, process.cwd(), __dirname];
   for (const base of candidates) {
-    let exitCode = 0;
-  try {
+    try {
       const req = createRequire(join(base, "package.json"));
       const resolved = req.resolve("playwright");
       const mod = await import(pathToFileURL(resolved).href);
       return mod.chromium ? mod : mod.default || null;
     } catch {
-      let exitCode = 0;
-  try {
+      try {
         const req = createRequire(join(base, "package.json"));
         const resolved = req.resolve("playwright-core");
         const mod = await import(pathToFileURL(resolved).href);
@@ -245,8 +280,7 @@ export async function resolvePlaywright(cwd = process.cwd()) {
 async function waitForHttpReady(url, timeoutMs) {
   const start = Date.now();
   while (Date.now() - start < timeoutMs) {
-    let exitCode = 0;
-  try {
+    try {
       const res = await fetch(url);
       if (res.status < 500) return true;
     } catch {}
@@ -257,13 +291,11 @@ async function waitForHttpReady(url, timeoutMs) {
 
 function killProcessTree(child) {
   if (!child || !child.pid) return;
-  let exitCode = 0;
   try {
     if (process.platform === "win32") {
       spawnSync("taskkill", ["/PID", String(child.pid), "/T", "/F"], { stdio: "ignore" });
     } else {
-      let exitCode = 0;
-  try {
+      try {
         process.kill(-child.pid, "SIGTERM");
       } catch {
         child.kill("SIGTERM");
@@ -377,6 +409,99 @@ async function collectPageMetrics(page, viewportName, viewport) {
       }
     }
 
+    const descOf = (el) => {
+      const tag = el.tagName.toLowerCase();
+      if (el.id) return `${tag}#${el.id}`;
+      const cls = typeof el.className === "string" ? el.className.trim().split(/\s+/)[0] : "";
+      return cls ? `${tag}.${cls}` : tag;
+    };
+
+    // Detect overlapping positioned (absolute/fixed) siblings sharing the same offsetParent
+    const absoluteOverlapPairs = [];
+    const byOffsetParent = new Map();
+    for (const el of document.querySelectorAll("body *")) {
+      if (!isVisible(el)) continue;
+      const st = getComputedStyle(el);
+      if (st.position !== "absolute" && st.position !== "fixed") continue;
+      if (st.pointerEvents === "none" && !el.matches("a, button, input, select, textarea, [role='button']")) continue;
+      const r = el.getBoundingClientRect();
+      if (r.width < 8 || r.height < 8) continue;
+      const parentKey = el.offsetParent || document.body;
+      if (!byOffsetParent.has(parentKey)) byOffsetParent.set(parentKey, []);
+      byOffsetParent.get(parentKey).push({ el, rect: r });
+    }
+    for (const group of byOffsetParent.values()) {
+      if (group.length < 2) continue;
+      for (let i = 0; i < group.length; i++) {
+        for (let j = i + 1; j < group.length; j++) {
+          const A = group[i];
+          const B = group[j];
+          if (A.el.contains(B.el) || B.el.contains(A.el)) continue;
+          const overlapWidth = Math.min(A.rect.right, B.rect.right) - Math.max(A.rect.left, B.rect.left);
+          const overlapHeight = Math.min(A.rect.bottom, B.rect.bottom) - Math.max(A.rect.top, B.rect.top);
+          if (overlapWidth > 4 && overlapHeight > 4) {
+            absoluteOverlapPairs.push({
+              a: descOf(A.el),
+              b: descOf(B.el),
+              overlapWidth,
+              overlapHeight,
+            });
+          }
+        }
+      }
+    }
+
+    // Detect visible content sections stuck at opacity < 0.9 (e.g. ScrollTrigger opacity: 0.01)
+    const stuckLowOpacityNodes = [];
+    for (const el of document.querySelectorAll("main section, main article, [data-section], [data-kinetic-root]")) {
+      if (el.getAttribute("aria-hidden") === "true" || el.classList.contains("sr-only")) continue;
+      const st = getComputedStyle(el);
+      if (st.display === "none" || st.visibility === "hidden") continue;
+      const r = el.getBoundingClientRect();
+      if (r.width < 80 || r.height < 40) continue;
+      const txt = (el.textContent || "").trim();
+      if (txt.length < 10) continue;
+      const opacity = parseFloat(st.opacity);
+      if (!Number.isNaN(opacity) && opacity < 0.9) {
+        stuckLowOpacityNodes.push({
+          selector: descOf(el),
+          opacity,
+          textPreview: txt.slice(0, 60),
+        });
+      }
+    }
+
+    // Detect short nav links/buttons that wrap onto multiple lines
+    const wrappedNavItems = [];
+    for (const el of document.querySelectorAll("nav a, nav button")) {
+      if (!isVisible(el)) continue;
+      const txt = (el.textContent || "").replace(/\s+/g, " ").trim();
+      if (txt.length < 1 || txt.length > 28) continue;
+      const r = el.getBoundingClientRect();
+      const st = getComputedStyle(el);
+      const fontSize = parseFloat(st.fontSize) || 14;
+      const lineHeight = st.lineHeight === "normal" ? fontSize * 1.2 : (parseFloat(st.lineHeight) || fontSize * 1.2);
+      let lineCount = 1;
+      const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+      let node;
+      while ((node = walker.nextNode())) {
+        if (!node.nodeValue || !node.nodeValue.trim()) continue;
+        const range = document.createRange();
+        range.selectNodeContents(node);
+        const rects = [...range.getClientRects()].filter((cr) => cr.width > 0 && cr.height > 0);
+        const distinctLines = new Set(rects.map((cr) => Math.round(cr.top / 4))).size;
+        if (distinctLines > lineCount) lineCount = distinctLines;
+      }
+      if (lineCount > 1 || r.height > Math.max(lineHeight * 1.65, 48)) {
+        wrappedNavItems.push({
+          selector: descOf(el),
+          height: r.height,
+          lines: lineCount > 1 ? lineCount : Math.round(r.height / lineHeight),
+          textPreview: txt,
+        });
+      }
+    }
+
     return {
       viewportName: vpName,
       viewport: vp,
@@ -387,6 +512,9 @@ async function collectPageMetrics(page, viewportName, viewport) {
       tapTargets,
       brokenImages,
       monoProseNodes,
+      absoluteOverlapPairs,
+      stuckLowOpacityNodes,
+      wrappedNavItems,
     };
   }, { vpName: viewportName, vp: viewport });
 }
@@ -397,7 +525,6 @@ async function computeCanvasDiffAndSheet(browser, pairs, sheetTiles) {
   const diffResults = [];
   let contactSheetB64 = null;
 
-  let exitCode = 0;
   try {
     for (const pair of pairs) {
       const beforeB64 = readFileSync(pair.beforePath).toString("base64");
@@ -609,6 +736,8 @@ async function main() {
     const VP_MAP = {
       desktop: { width: 1280, height: 800 },
       mobile: { width: 390, height: 844 },
+      compact: { width: 360, height: 780 },
+      wide: { width: 1440, height: 900 },
     };
 
     browser = await pw.chromium.launch({ headless: true });
@@ -628,8 +757,7 @@ async function main() {
           if (msg.type() === "error") consoleErrors.push(msg.text());
         });
 
-        let exitCode = 0;
-  try {
+        try {
           await page.goto(url, { waitUntil: "networkidle", timeout: readyTimeout });
           await page.evaluate(() => document.fonts?.ready);
           const metrics = await collectPageMetrics(page, label, vp);
