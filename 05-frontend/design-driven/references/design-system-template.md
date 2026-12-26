@@ -40,6 +40,8 @@ craft_budget:
 
 ## Capability & Skill Manifest
 
+<!-- Only list skills that will actually be read and executed in this session (zero decorative entries). -->
+
 ```yaml
 chassis: H # A-H
 phase1_discovery_skills: ["design-system-tokens", "storybrand-messaging", "page-cro"] # <= 5 DNA/tokens/CRO/copy/asset skills
@@ -53,6 +55,13 @@ gates: ["verify-frontend-gates", "ui-diff", "legacy-scan"]
 ---
 
 ## 1. Dirección Estética y Reglas Generativas
+
+```text
+Design Read:
+1. Direction/Chassis: [Archetype A-H] — [Target audience & Think-Outside-the-Box thesis]
+2. Hierarchy & Tokens: [--surface-*, --text-*, --accent-*, --border-* in OKLCH + typographic scale]
+3. Craft Signature: [3 mechanical rules + focal zone signature [Beyond-Baseline: <reason>]]
+```
 
 - **Chasis Arquetípico**: `[Technical Monograph | Industrial Spec-Sheet | The Gallery | The Kinetic Utility | The Precision Instrument | The Humanist Companion | The System Native | Bespoke]`
 - **Vector Triaxial de Diales**:

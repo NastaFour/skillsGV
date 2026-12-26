@@ -30,6 +30,8 @@ The difference between "AI slop" and premium design. Covers glassmorphism (real 
 - **Never** nest glassmorphism inside glassmorphism (muddy, unreadable)
 - **Always** use `transform` and `opacity` for animations (GPU-accelerated, never `width`/`height`/`top`)
 - **Never** use `filter: blur()` on large elements (performance killer — use `backdrop-filter` instead)
+- **Delayed keyframe base state**: Any animated class with `animationDelay` that relies on centering (`translate(-50%, -50%)`) must declare its initial `transform` and `opacity` directly on the base selector plus `animation-fill-mode: both` so frames do not jump off-center before the delay finishes.
+- **Aspect-safe decorative SVGs**: Full-width decorative `<svg preserveAspectRatio="none">` dividers or waves crossing the viewport must provide separate desktop (`hidden lg:block`) and portrait mobile (`block lg:hidden`) paths so curves do not distort into vertical spikes on `9:19` screens.
 
 ## 🛠️ Workflow
 
@@ -38,7 +40,7 @@ The difference between "AI slop" and premium design. Covers glassmorphism (real 
 3. Read shadow/elevation system: [shadow-elevation.md](references/shadow-elevation.md)
 4. Run the checker to detect missing fallbacks:
    ```bash
-   node 05-frontend/visual-effects/scripts/check-effects.mjs
+   node 05-frontend/visual-effects/scripts/check-effects.mjs --srcDir src
    ```
 
 ## 📚 References

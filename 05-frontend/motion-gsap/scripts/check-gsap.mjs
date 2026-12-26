@@ -26,7 +26,7 @@ for (const srcDir of srcDirs) {
     const content = readFileUtf8(file);
     const relFile = relative(process.cwd(), file);
 
-    if (/from\s+["']gsap["']/.test(content)) {
+    if (/from\s+["']gsap(?:\/[^"']*)?["']/.test(content)) {
       // Check for cleanup
       if (!/useGSAP|gsap\.context|ctx\.revert|\.revert\(\)/.test(content)) {
         issues.push({

@@ -281,3 +281,87 @@ test("check-motion-a11y: recognizes global CSS prefers-reduced-motion for CSS tr
   assert.equal(reducedIssues.length, 1, `Expected only SpringBox.tsx to warn, got: ${JSON.stringify(reducedIssues)}`);
   assert.match(reducedIssues[0].file, /SpringBox\.tsx$/);
 });
+
+test("v4.2: check-effects skips opacity inside @keyframes while flagging static opacity; check-motion-a11y allows <=1000ms kinetic animations", (t) => {
+  const dir = makeFixture(t, "skillsgv-v42-fx-");
+  mkdirSync(join(dir, "kinetic"), { recursive: true });
+  mkdirSync(join(dir, "components"), { recursive: true });
+  writeFileSync(
+    join(dir, "styles.css"),
+    [
+      "@keyframes fadeIn {",
+      "  0% { opacity: 0.2; }",
+      "  100% { opacity: 1; }",
+      "}",
+      ".ghost { opacity: 0.3; }",
+      "@media (prefers-reduced-motion: reduce) { * { animation-duration: 0ms !important; } }",
+    ].join("\n") + "\n",
+    "utf8"
+  );
+  writeFileSync(
+    join(dir, "kinetic", "BookFlip.css"),
+    ".book-page { animation: pageFlip 720ms ease both; }\n",
+    "utf8"
+  );
+  writeFileSync(
+    join(dir, "components", "Button.css"),
+    ".btn { transition: opacity 700ms ease; }\n",
+    "utf8"
+  );
+
+  const fxRes = runScript("05-frontend/visual-effects/scripts/check-effects.mjs", ["--srcDir", dir, "--json"]);
+  assert.equal(fxRes.code, 0, fxRes.stderr || fxRes.stdout);
+  const fxJson = JSON.parse(fxRes.stdout);
+  const opacityIssues = fxJson.issues.filter((i) => i.check === "opacity-without-bg");
+  assert.equal(opacityIssues.length, 1, `Expected only .ghost line to flag, got: ${JSON.stringify(opacityIssues)}`);
+  assert.equal(opacityIssues[0].line, 5);
+
+  const moRes = runScript("05-frontend/motion-accessibility/scripts/check-motion-a11y.mjs", ["--srcDir", dir, "--json"]);
+  assert.equal(moRes.code, 0, moRes.stderr || moRes.stdout);
+  const moJson = JSON.parse(moRes.stdout);
+  const longIssues = moJson.issues.filter((i) => i.check === "long-duration");
+  assert.equal(longIssues.length, 1, `Expected only Button.css transition 700ms to flag, got: ${JSON.stringify(longIssues)}`);
+  assert.match(longIssues[0].file, /Button\.css$/);
+});
+
+test("v4.2 workflow regressions: multiline CSS comments, vendor @-webkit-keyframes, per-declaration motion durations, and gsap subpath imports", (t) => {
+  const dir = makeFixture(t, "skillsgv-v42-wf-");
+  mkdirSync(join(dir, "src"), { recursive: true });
+  writeFileSync(
+    join(dir, "src", "effects.css"),
+    [
+      "/* multiline comment",
+      "   opacity: 0.3;",
+      "   backdrop-filter: blur(8px);",
+      "*/",
+      "@-webkit-keyframes shimmer { 0% { opacity: 0.2; } 100% { opacity: 1; } }",
+      ".bg { background-image: url(\"https://example.invalid/a.png\"); opacity: 0.3; }",
+      ".card { transition: opacity 650ms ease; animation: pulse 800ms ease infinite; }",
+      "@media (prefers-reduced-motion: reduce) { * { animation-duration: 0ms !important; } }",
+    ].join("\n") + "\n",
+    "utf8"
+  );
+  writeFileSync(
+    join(dir, "src", "BadGsapSubpath.tsx"),
+    'import { ScrollTrigger } from "gsap/ScrollTrigger";\nexport function run() { ScrollTrigger.create({}); }\n',
+    "utf8"
+  );
+
+  const fxRes = runScript("05-frontend/visual-effects/scripts/check-effects.mjs", ["--srcDir", join(dir, "src"), "--json"]);
+  assert.equal(fxRes.code, 0, fxRes.stderr || fxRes.stdout);
+  const fxJson = JSON.parse(fxRes.stdout);
+  // Commented backdrop-filter & opacity ignored; @-webkit-keyframes opacity ignored; .bg has background-image so clean.
+  assert.equal(fxJson.issues.length, 0, `Expected 0 effect issues, got: ${JSON.stringify(fxJson.issues)}`);
+
+  const moRes = runScript("05-frontend/motion-accessibility/scripts/check-motion-a11y.mjs", ["--srcDir", join(dir, "src"), "--json"]);
+  assert.equal(moRes.code, 0, moRes.stderr || moRes.stdout);
+  const moJson = JSON.parse(moRes.stdout);
+  const longIssues = moJson.issues.filter((i) => i.check === "long-duration");
+  assert.equal(longIssues.length, 1, `Expected only transition 650ms to flag, not pulse 800ms: ${JSON.stringify(longIssues)}`);
+  assert.match(longIssues[0].msg, /650ms/);
+
+  const gsapRes = runScript("05-frontend/motion-gsap/scripts/check-gsap.mjs", ["--srcDir", join(dir, "src"), "--json"]);
+  assert.equal(gsapRes.code, 1, `Expected gsap/ScrollTrigger without cleanup to fail: ${gsapRes.stdout}`);
+  const gsapJson = JSON.parse(gsapRes.stdout);
+  assert.ok(gsapJson.issues.some((i) => i.check === "gsap-no-cleanup"));
+});

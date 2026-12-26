@@ -98,17 +98,31 @@ for (const srcDir of srcDirs) {
         });
       }
 
-      // Animations > 500ms
-      if (/(?:animation|transition)[^;]*\b(\d{3,})ms\b/i.test(line)) {
-        const match = line.match(/(?:animation|transition)[^;]*\b(\d{3,})ms\b/i);
-        if (match && parseInt(match[1], 10) > 500) {
-          issues.push({
-            severity: "info",
-            check: "long-duration",
-            msg: `Animation duration ${match[1]}ms is > 500ms. Keep UI animations under 400ms (feels slow).`,
-            file: relFile,
-            line: i + 1,
-          });
+      // Animations > 500ms (inspect each `;`-separated declaration independently; allow <= 1000ms for kinetic/theatrical animations)
+      const isKineticPath = /(?:^|[\\/])kinetic[\\/]/i.test(file);
+      for (const decl of line.split(";")) {
+        if (!/(?:animation|transition)/i.test(decl)) continue;
+        const isTransitionDecl = /\btransition(?:Duration|-[a-z-]+)?\s*:/i.test(decl);
+        const isAnimDecl = /\banimation(?:Duration|-[a-z-]+)?\s*:/i.test(decl);
+        if (!isTransitionDecl && !isAnimDecl) continue;
+        const isTheatricalAnim =
+          isAnimDecl &&
+          !isTransitionDecl &&
+          /\b(?:preloader|page[-_]?flip|flip|sheen|ambient|sonar|ripple|wave|drift|float|pulse)\b/i.test(decl);
+        const limit = (isKineticPath || isTheatricalAnim) && !isTransitionDecl ? 1000 : 500;
+        const msMatches = decl.matchAll(/\b(\d{3,})ms\b/gi);
+        for (const m of msMatches) {
+          const ms = parseInt(m[1], 10);
+          if (ms > limit) {
+            issues.push({
+              severity: "info",
+              check: "long-duration",
+              msg: `Animation duration ${ms}ms is > ${limit}ms. Keep UI animations under 400ms (feels slow).`,
+              file: relFile,
+              line: i + 1,
+            });
+            break;
+          }
         }
       }
     }

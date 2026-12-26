@@ -256,3 +256,74 @@ test("v4.1: evaluateVisualDiffs enforces --max-diff-percent and detects per-file
   const vhErr = report.craftChecks.find((c) => c.check === "legacy-100vh" && c.file === "ThemeSwitcher.tsx");
   assert.ok(vhErr, "ThemeSwitcher.tsx must not be exempted by TOKEN_FILE_RE");
 });
+
+test("v4.2: ui-diff detects sibling-overlap, stuck-low-opacity, nav-item-wrap, and exposes compact/wide presets", async () => {
+  const { evaluateDomGeometry } = await import("../05-frontend/ui-diff/scripts/ui-diff.mjs");
+
+  const help = runCli(UI_DIFF_CLI, ["--help"]);
+  assert.equal(help.code, 0);
+  assert.match(help.stdout, /compact/);
+  assert.match(help.stdout, /wide/);
+
+  const mobileBroken = evaluateDomGeometry({
+    viewportName: "compact",
+    viewport: { width: 360, height: 780 },
+    scrollWidth: 360,
+    clientWidth: 360,
+    absoluteOverlapPairs: [
+      { a: "button.mesa-01", b: "button.mesa-02", overlapWidth: 28, overlapHeight: 22 },
+      { a: "span.edge", b: "span.edge2", overlapWidth: 2, overlapHeight: 2 },
+    ],
+    stuckLowOpacityNodes: [
+      { selector: "section#menu", opacity: 0.01, textPreview: "Carta y Especialidades" },
+    ],
+    wrappedNavItems: [
+      { selector: "a.nav-cart", height: 56, lines: 2, textPreview: "Tu Mesa" },
+    ],
+  });
+  const mChecks = new Set(mobileBroken.issues.map((i) => i.check));
+  assert.ok(mChecks.has("sibling-overlap"), `missing sibling-overlap: ${[...mChecks]}`);
+  assert.ok(mChecks.has("stuck-low-opacity"), `missing stuck-low-opacity: ${[...mChecks]}`);
+  assert.ok(mChecks.has("nav-item-wrap"), `missing nav-item-wrap: ${[...mChecks]}`);
+  assert.equal(mobileBroken.errors, 3, `expected 3 errors on compact mobile (2px sliver ignored), got ${JSON.stringify(mobileBroken.issues)}`);
+
+  const desktopWrap = evaluateDomGeometry({
+    viewportName: "desktop",
+    viewport: { width: 1280, height: 800 },
+    scrollWidth: 1280,
+    clientWidth: 1280,
+    wrappedNavItems: [{ selector: "a.nav-cart", height: 52, lines: 2, textPreview: "Tu Mesa" }],
+  });
+  assert.equal(desktopWrap.errors, 0, "nav-item-wrap on desktop should be warning, not error");
+  assert.equal(desktopWrap.warnings, 1);
+
+  const clean = evaluateDomGeometry({
+    viewportName: "compact",
+    viewport: { width: 360, height: 780 },
+    scrollWidth: 360,
+    clientWidth: 360,
+    absoluteOverlapPairs: [],
+    stuckLowOpacityNodes: [],
+    wrappedNavItems: [],
+  });
+  assert.equal(clean.ok, true);
+  assert.equal(clean.errors, 0);
+  assert.equal(clean.warnings, 0);
+
+  // Workflow R2 regression checks: CLI preset/theme/flag validation + dimmed opacity <= 0.15 + non-numeric guard
+  assert.equal(runCli(UI_DIFF_CLI, ["--url", "http://127.0.0.1:49999", "--viewports", "bogus"]).code, 2);
+  assert.equal(runCli(UI_DIFF_CLI, ["--url", "http://127.0.0.1:49999", "--themes", "sepia"]).code, 2);
+  assert.equal(runCli(UI_DIFF_CLI, ["--url", "--json"]).code, 2);
+
+  const dimmedAndBad = evaluateDomGeometry({
+    viewportName: "mobile",
+    viewport: { width: 390, height: 844 },
+    scrollWidth: 390,
+    clientWidth: 390,
+    stuckLowOpacityNodes: [
+      { selector: "article.dimmed", opacity: 0.5, textPreview: "Intentionally dimmed card" },
+      { selector: "section.bad-null", opacity: null, textPreview: "Missing opacity value" },
+    ],
+  });
+  assert.equal(dimmedAndBad.errors, 0, `dimmed opacity=0.5 and null opacity must not fail: ${JSON.stringify(dimmedAndBad.issues)}`);
+});

@@ -28,6 +28,8 @@ Typography carries the personality of the page. Pair the display and body faces 
 
 Structure is information. Structural devices, numbering, eyebrows, dividers, labels, should encode something true about the content, not decorate it. Many generic designs use numbered markers (01 / 02 / 03), but that is only appropriate if the content actually is a sequence — like a real process or a typed timeline where order carries information the reader needs. Question if choices like numbered markers actually make sense before incorporating them.
 
+**Information Architecture Consolidation**: When references depict multiple views of the same domain (for example a list menu, a flipbook, and a product catalog), unify them into a single tabbed or hub module instead of duplicating separate sections — unless the user explicitly asks for separate pages or sections.
+
 Leverage motion deliberately. Think about where and if animation can serve the subject: a page-load sequence, a scroll-triggered reveal, hover micro-interactions, ambient atmosphere. An orchestrated moment usually lands harder than scattered effects; choose what the direction calls for. However, sometimes less is more, and extra animation contributes to the feeling that the design is AI-generated.
 
 Match complexity to the vision. Maximalist directions need elaborate execution; minimal directions need precision in spacing, type, and detail. Elegance is executing the chosen vision well.
@@ -38,7 +40,7 @@ Consider written content carefully. Often a design brief may not contain real co
 
 For calibration: AI-generated design right now clusters around three looks: (1) a warm cream background (near `#F4F1EA`) with a high-contrast serif display and a terracotta accent; (2) a near-black background with a single bright acid-green or vermilion accent; (3) a broadsheet-style layout with hairline rules, zero border-radius, and dense newspaper-like columns. All three are legitimate for some briefs, but they are **defaults rather than choices**, and they appear regardless of subject. Where the brief pins down a visual direction, follow it exactly — the brief's own words always win, including when it asks for one of these looks. Where it leaves an axis free, do not spend that freedom on one of these defaults. Just like a human designer who is hired, there is often a careful balance between doing what you are good at and taking each project as a chance to experiment and learn.
 
-Work in two passes. **First, emit the unified 3-line Design Read** based on the design brief before writing any UI code:
+Work in two passes. **First, record the unified 3-line Design Read in `DESIGN_SYSTEM.md`** (single source of truth per `design-driven` — do NOT repeat it as chat spam when `DESIGN_SYSTEM.md` exists; state it concisely in chat only when no `DESIGN_SYSTEM.md` is present):
 
 > `Design Read:`
 > `1. Dirección/Chasis: [Chasis: Monograph|Spec-Sheet|Gallery|Kinetic|Precision|Humanist|System-Native|Bespoke] — [Por qué para esta audiencia/producto]`

@@ -26,7 +26,7 @@ Framework de control de calidad visual y erradicación determinista de "AI slop"
 
 ## 🚦 Reglas Duras
 
-1. **Regla Cero (Design Read Unificado de 3 Líneas)**: ANTES de emitir o modificar código de UI, declarar en el chat:
+1. **Regla Cero (Design Read Unificado de 3 Líneas)**: ANTES de emitir o modificar código de UI, registrar el `Design Read` en `DESIGN_SYSTEM.md` (fuente única de verdad — **NO** repetirlo como spam en el chat cuando `DESIGN_SYSTEM.md` ya exista; emitirlo en chat solo si el proyecto no tiene `DESIGN_SYSTEM.md`):
    > `Design Read:`
    > `1. Dirección/Chasis: [Chasis: Monograph|Spec-Sheet|Gallery|Kinetic|Precision|Humanist|System-Native|Bespoke] — [Por qué para esta audiencia/producto]`
    > `2. Jerarquía y Tokens: [Tokens clave: --surface-*, --text-*, --accent-*, escala tipográfica/densidad]`
@@ -53,7 +53,7 @@ $$\vec{T} = \begin{bmatrix} \text{DESIGN\_VARIANCE} \\ \text{MOTION\_INTENSITY} 
 
 ## 📦 Contrato de Salida
 
-- Declaración de Design Read visible en chat.
+- Declaración de Design Read registrada en `DESIGN_SYSTEM.md` (o en chat solo si no existe `DESIGN_SYSTEM.md`).
 - Valores calibrados de diales triaxiales y arquetipo.
 - Verificación de Nivel 1 (Hard Invariants) con 0 violaciones + evaluación contextual de Nivel 2 (Heuristics) y Locks de diseño cumplida.
 

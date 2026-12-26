@@ -4,7 +4,7 @@ description: "Trigger: asset generator, generar assets, generar icono, generar l
 license: MIT
 allowed-tools: Read Write Bash(node:*)
 metadata:
-  trigger: ["asset generator", "generar assets", "generar icono", "generar logo", "generate icon", "generate logo", "generate asset", "generar grafico", "asset pack"]
+  trigger: ["asset generator", "generar assets", "generar icono", "generar logo", "generate icon", "generate logo", "generate asset", "generar grafico", "asset pack", "fotos de producto", "assets con ia", "batch image generation", "quota-safe assets"]
   scope: [global, project]
   version: "1.0.0"
 ---
@@ -20,7 +20,9 @@ Run when the user wants generated image assets at scale with a coherent style (i
 ## Hard Rules
 
 - Lock a style brief (palette, shapes, stroke weight, mood) before generating any asset.
+- **Quota-safe generation**: Run a **1-image canary** first to validate style and quota, generate in small batches (`<= 3` images, max 1–2 concurrent), and stop immediately on `429 RESOURCE_EXHAUSTED` instead of burning retries.
 - Generate a first pass, then iterate on the strongest direction — do not ship the first random output.
+- **Mandatory visual QA**: Visually inspect every generated asset — and any stock-fallback image — with the host file/image read tool (`Read` / `read_file`) before linking it in code so off-topic or mismatched photos never slip in.
 - Verify each asset's dimensions/format meet the usage spec; export the required sizes.
 - Document the model/prompt used so the style is reproducible.
 

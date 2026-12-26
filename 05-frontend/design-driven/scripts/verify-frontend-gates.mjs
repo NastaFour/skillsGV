@@ -506,7 +506,8 @@ function main() {
       const liveExec = spawnSync(process.execPath, [uiDiffScript, "--url", liveUrl, "--mode", "auto", "--json"], {
         cwd: webDir,
         encoding: "utf8",
-        timeout: 60000,
+        timeout: 135000,
+        maxBuffer: 16 * 1024 * 1024,
       });
       const rawOut = (liveExec.stdout || "").trim();
       try {

@@ -43,7 +43,7 @@ Options:
   --port <n>           Port when using --cmd (default: 4321)
   --mode <m>           auto | capture | diff (default: auto)
   --outDir <dir>       Output directory for PNGs & report (default: .ui-diff)
-  --viewports <list>   Comma-separated presets: desktop,mobile (default: desktop,mobile)
+  --viewports <list>   Comma-separated presets: desktop,mobile,compact,wide (default: desktop,mobile)
   --themes <list>      Comma-separated themes: light,dark (default: light,dark)
   --ready-timeout <ms> Dev server HTTP timeout in ms (default: 30000)
   --max-diff-percent <n> Fail if pixel diff changedPercent exceeds <n>% in diff mode
@@ -56,6 +56,21 @@ Exit codes:
   1 = DOM geometry or visual regression errors detected
   2 = invalid CLI arguments
   3 = Playwright unavailable under --strict-browser`);
+}
+
+const VP_MAP = {
+  desktop: { width: 1280, height: 800 },
+  mobile: { width: 390, height: 844 },
+  compact: { width: 360, height: 780 },
+  wide: { width: 1440, height: 900 },
+};
+const VALID_THEMES = new Set(["light", "dark"]);
+
+function requireFlagValue(val, flag) {
+  if (!val || !val.trim() || val.startsWith("-")) {
+    usageError(`missing or invalid value for ${flag}`);
+  }
+  return val.trim();
 }
 
 function usageError(msg) {
@@ -182,6 +197,43 @@ export function evaluateDomGeometry(metrics) {
     });
   }
 
+  for (const pair of metrics?.absoluteOverlapPairs || []) {
+    const ow = Number(pair?.overlapWidth ?? 0);
+    const oh = Number(pair?.overlapHeight ?? 0);
+    if (ow > 4 && oh > 4) {
+      issues.push({
+        severity: "error",
+        check: "sibling-overlap",
+        viewport: vpName,
+        selector: `${pair.a} <-> ${pair.b}`,
+        msg: `Positioned siblings overlap by ${Math.round(ow)}x${Math.round(oh)}px (${pair.a} <-> ${pair.b}).`,
+      });
+    }
+  }
+
+  for (const node of metrics?.stuckLowOpacityNodes || []) {
+    const op = node?.opacity;
+    if (typeof op === "number" && Number.isFinite(op) && op <= 0.15) {
+      issues.push({
+        severity: "error",
+        check: "stuck-low-opacity",
+        viewport: vpName,
+        selector: node.selector,
+        msg: `Content block ${node.selector} stuck at opacity=${op.toFixed(2)} ("${(node.textPreview || "").slice(0, 40)}").`,
+      });
+    }
+  }
+
+  for (const item of metrics?.wrappedNavItems || []) {
+    issues.push({
+      severity: vp.width <= 480 ? "error" : "warning",
+      check: "nav-item-wrap",
+      viewport: vpName,
+      selector: item.selector,
+      msg: `Nav item ${item.selector} wraps onto ${item.lines || "multiple"} line(s) (h=${Math.round(item.height || 0)}px, "${(item.textPreview || "").slice(0, 32)}").`,
+    });
+  }
+
   const errors = issues.filter((i) => i.severity === "error").length;
   const warnings = issues.filter((i) => i.severity === "warning").length;
   return { ok: errors === 0, errors, warnings, issues };
@@ -223,15 +275,13 @@ export function evaluateVisualDiffs(diffResults, maxDiffPercent = null) {
 export async function resolvePlaywright(cwd = process.cwd()) {
   const candidates = [cwd, process.cwd(), __dirname];
   for (const base of candidates) {
-    let exitCode = 0;
-  try {
+    try {
       const req = createRequire(join(base, "package.json"));
       const resolved = req.resolve("playwright");
       const mod = await import(pathToFileURL(resolved).href);
       return mod.chromium ? mod : mod.default || null;
     } catch {
-      let exitCode = 0;
-  try {
+      try {
         const req = createRequire(join(base, "package.json"));
         const resolved = req.resolve("playwright-core");
         const mod = await import(pathToFileURL(resolved).href);
@@ -245,8 +295,7 @@ export async function resolvePlaywright(cwd = process.cwd()) {
 async function waitForHttpReady(url, timeoutMs) {
   const start = Date.now();
   while (Date.now() - start < timeoutMs) {
-    let exitCode = 0;
-  try {
+    try {
       const res = await fetch(url);
       if (res.status < 500) return true;
     } catch {}
@@ -257,13 +306,11 @@ async function waitForHttpReady(url, timeoutMs) {
 
 function killProcessTree(child) {
   if (!child || !child.pid) return;
-  let exitCode = 0;
   try {
     if (process.platform === "win32") {
       spawnSync("taskkill", ["/PID", String(child.pid), "/T", "/F"], { stdio: "ignore" });
     } else {
-      let exitCode = 0;
-  try {
+      try {
         process.kill(-child.pid, "SIGTERM");
       } catch {
         child.kill("SIGTERM");
@@ -276,9 +323,16 @@ async function collectPageMetrics(page, viewportName, viewport) {
   return page.evaluate(({ vpName, vp }) => {
     const doc = document.documentElement;
     const isVisible = (el) => {
+      if (el.getAttribute("aria-hidden") === "true" || el.classList.contains("sr-only")) return false;
       const st = getComputedStyle(el);
       const r = el.getBoundingClientRect();
-      return st.display !== "none" && st.visibility !== "hidden" && r.width > 0 && r.height > 0;
+      return (
+        st.display !== "none" &&
+        st.visibility !== "hidden" &&
+        parseFloat(st.opacity) > 0.01 &&
+        r.width > 0 &&
+        r.height > 0
+      );
     };
 
     const heroFoldItems = [];
@@ -377,6 +431,112 @@ async function collectPageMetrics(page, viewportName, viewport) {
       }
     }
 
+    const descOf = (el) => {
+      const tag = el.tagName.toLowerCase();
+      if (el.id) return `${tag}#${el.id}`;
+      const cls = typeof el.className === "string" ? el.className.trim().split(/\s+/)[0] : "";
+      return cls ? `${tag}.${cls}` : tag;
+    };
+
+    // Detect overlapping positioned (absolute/fixed) siblings sharing the same containing group
+    const absoluteOverlapPairs = [];
+    const byGroup = new Map();
+    const OVERLAP_PAIR_CAP = 25;
+    for (const el of document.querySelectorAll("body *")) {
+      if (el instanceof SVGElement) continue;
+      if (!isVisible(el)) continue;
+      const st = getComputedStyle(el);
+      if (st.position !== "absolute" && st.position !== "fixed") continue;
+      if (st.pointerEvents === "none") continue;
+      const r = el.getBoundingClientRect();
+      if (r.width < 8 || r.height < 8) continue;
+      // Ignore full-bleed backdrops/overlays covering >=90% of viewport
+      if (r.width >= vp.width * 0.9 && r.height >= vp.height * 0.9) continue;
+      const groupKey = st.position === "fixed" ? "__fixed__" : (el.offsetParent || document.body);
+      if (!byGroup.has(groupKey)) byGroup.set(groupKey, []);
+      byGroup.get(groupKey).push({ el, rect: r });
+    }
+    outerOverlap: for (const group of byGroup.values()) {
+      if (group.length < 2) continue;
+      for (let i = 0; i < group.length; i++) {
+        for (let j = i + 1; j < group.length; j++) {
+          const A = group[i];
+          const B = group[j];
+          if (A.el.contains(B.el) || B.el.contains(A.el)) continue;
+          const overlapWidth = Math.min(A.rect.right, B.rect.right) - Math.max(A.rect.left, B.rect.left);
+          const overlapHeight = Math.min(A.rect.bottom, B.rect.bottom) - Math.max(A.rect.top, B.rect.top);
+          if (overlapWidth > 4 && overlapHeight > 4) {
+            absoluteOverlapPairs.push({
+              a: descOf(A.el),
+              b: descOf(B.el),
+              overlapWidth,
+              overlapHeight,
+            });
+            if (absoluteOverlapPairs.length >= OVERLAP_PAIR_CAP) break outerOverlap;
+          }
+        }
+      }
+    }
+
+    // Detect visible in-viewport content sections stuck at effective opacity <= 0.15
+    const stuckLowOpacityNodes = [];
+    for (const el of document.querySelectorAll("main section, main article, section, [data-section], [data-kinetic-root]")) {
+      if (el.getAttribute("aria-hidden") === "true" || el.classList.contains("sr-only")) continue;
+      const st = getComputedStyle(el);
+      if (st.display === "none" || st.visibility === "hidden") continue;
+      const r = el.getBoundingClientRect();
+      if (r.width < 80 || r.height < 40) continue;
+      // Only flag sections currently intersecting the viewport to avoid false positives on below-the-fold scroll reveals
+      if (r.bottom <= 0 || r.top >= vp.height) continue;
+      const txt = (el.textContent || "").trim();
+      if (txt.length < 10) continue;
+      let effOpacity = 1;
+      let cur = el;
+      while (cur && cur.nodeType === 1) {
+        const op = parseFloat(getComputedStyle(cur).opacity);
+        if (Number.isFinite(op)) effOpacity *= op;
+        cur = cur.parentElement;
+      }
+      if (effOpacity <= 0.15) {
+        stuckLowOpacityNodes.push({
+          selector: descOf(el),
+          opacity: Number(effOpacity.toFixed(3)),
+          textPreview: txt.slice(0, 60),
+        });
+      }
+    }
+
+    // Detect short nav links/buttons whose visible text actually wraps across >1 vertical line
+    const wrappedNavItems = [];
+    for (const el of document.querySelectorAll("nav a, nav button")) {
+      if (!isVisible(el)) continue;
+      const txt = (el.textContent || "").replace(/\s+/g, " ").trim();
+      if (txt.length < 1 || txt.length > 28) continue;
+      const lineBuckets = new Set();
+      const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+      let node;
+      while ((node = walker.nextNode())) {
+        if (!node.nodeValue || !node.nodeValue.trim()) continue;
+        const parentEl = node.parentElement;
+        if (parentEl && (parentEl.classList.contains("sr-only") || parentEl.getAttribute("aria-hidden") === "true")) continue;
+        const range = document.createRange();
+        range.selectNodeContents(node);
+        for (const cr of range.getClientRects()) {
+          if (cr.width > 0 && cr.height > 0) {
+            lineBuckets.add(Math.round(cr.top / 4));
+          }
+        }
+      }
+      if (lineBuckets.size > 1) {
+        wrappedNavItems.push({
+          selector: descOf(el),
+          height: el.getBoundingClientRect().height,
+          lines: lineBuckets.size,
+          textPreview: txt,
+        });
+      }
+    }
+
     return {
       viewportName: vpName,
       viewport: vp,
@@ -387,6 +547,9 @@ async function collectPageMetrics(page, viewportName, viewport) {
       tapTargets,
       brokenImages,
       monoProseNodes,
+      absoluteOverlapPairs,
+      stuckLowOpacityNodes,
+      wrappedNavItems,
     };
   }, { vpName: viewportName, vp: viewport });
 }
@@ -397,7 +560,6 @@ async function computeCanvasDiffAndSheet(browser, pairs, sheetTiles) {
   const diffResults = [];
   let contactSheetB64 = null;
 
-  let exitCode = 0;
   try {
     for (const pair of pairs) {
       const beforeB64 = readFileSync(pair.beforePath).toString("base64");
@@ -466,7 +628,7 @@ async function computeCanvasDiffAndSheet(browser, pairs, sheetTiles) {
     }
 
     if (sheetTiles.length > 0) {
-      const tilesData = sheetTiles.slice(0, 4).map((t) => ({
+      const tilesData = sheetTiles.map((t) => ({
         label: t.label,
         b64: readFileSync(t.path).toString("base64"),
       }));
@@ -531,17 +693,26 @@ async function main() {
 
   for (let i = 0; i < args.length; i++) {
     const a = args[i];
-    if (a === "--url") { const v = args[++i]; if (!v) usageError("missing value for --url"); url = v; }
-    else if (a === "--before-url") { const v = args[++i]; if (!v) usageError("missing value for --before-url"); beforeUrl = v; }
-    else if (a === "--cmd") { const v = args[++i]; if (!v) usageError("missing value for --cmd"); cmd = v; }
-    else if (a === "--port") { const v = args[++i]; const n = Number(v); if (!v || Number.isNaN(n)) usageError("--port requires a number"); port = n; }
-    else if (a === "--mode") { const v = args[++i]; if (!v) usageError("missing value for --mode"); mode = v; }
-    else if (a === "--outDir") { const v = args[++i]; if (!v) usageError("missing value for --outDir"); outDir = v; }
-    else if (a === "--viewports") { const v = args[++i]; if (!v) usageError("missing value for --viewports"); viewports = v.split(",").map((s) => s.trim()).filter(Boolean); }
-    else if (a === "--themes") { const v = args[++i]; if (!v) usageError("missing value for --themes"); themes = v.split(",").map((s) => s.trim()).filter(Boolean); }
-    else if (a === "--ready-timeout") { const v = args[++i]; const n = Number(v); if (!v || Number.isNaN(n) || n <= 0) usageError("--ready-timeout requires a positive number"); readyTimeout = n; }
+    if (a === "--url") url = requireFlagValue(args[++i], "--url");
+    else if (a === "--before-url") beforeUrl = requireFlagValue(args[++i], "--before-url");
+    else if (a === "--cmd") cmd = requireFlagValue(args[++i], "--cmd");
+    else if (a === "--port") { const v = requireFlagValue(args[++i], "--port"); const n = Number(v); if (Number.isNaN(n) || n <= 0) usageError("--port requires a positive number"); port = n; }
+    else if (a === "--mode") mode = requireFlagValue(args[++i], "--mode");
+    else if (a === "--outDir") outDir = requireFlagValue(args[++i], "--outDir");
+    else if (a === "--viewports") {
+      const v = requireFlagValue(args[++i], "--viewports");
+      viewports = v.split(",").map((s) => s.trim()).filter(Boolean);
+      if (viewports.length === 0) usageError("--viewports requires at least one preset");
+    }
+    else if (a === "--themes") {
+      const v = requireFlagValue(args[++i], "--themes");
+      themes = v.split(",").map((s) => s.trim()).filter(Boolean);
+      if (themes.length === 0) usageError("--themes requires at least one theme (light, dark)");
+    }
+    else if (a === "--ready-timeout") { const v = requireFlagValue(args[++i], "--ready-timeout"); const n = Number(v); if (Number.isNaN(n) || n <= 0) usageError("--ready-timeout requires a positive number"); readyTimeout = n; }
     else if (a === "--max-diff-percent") {
-      maxDiffPercent = Number(args[++i]);
+      const v = requireFlagValue(args[++i], "--max-diff-percent");
+      maxDiffPercent = Number(v);
       if (Number.isNaN(maxDiffPercent) || maxDiffPercent < 0) usageError("--max-diff-percent requires a non-negative number");
     }
     else if (a === "--strict-browser") strictBrowser = true;
@@ -551,6 +722,17 @@ async function main() {
       process.exit(0);
     } else {
       usageError(`unknown argument: ${a}`);
+    }
+  }
+
+  for (const vpName of viewports) {
+    if (!Object.hasOwn(VP_MAP, vpName)) {
+      usageError(`unknown viewport preset "${vpName}". Valid: ${Object.keys(VP_MAP).join(", ")}`);
+    }
+  }
+  for (const theme of themes) {
+    if (!VALID_THEMES.has(theme)) {
+      usageError(`unknown theme "${theme}". Valid: light, dark`);
     }
   }
 
@@ -598,18 +780,16 @@ async function main() {
       await waitForHttpReady(url, readyTimeout);
     }
 
+    const hasMatchingBaseline = viewports.some((vpName) =>
+      themes.some((theme) => existsSync(join(baselineDir, `${vpName}-${theme}.png`)))
+    );
     const effectiveMode =
       mode === "auto"
-        ? (beforeUrl || existsSync(baselineDir) ? "diff" : "capture")
+        ? (beforeUrl || hasMatchingBaseline ? "diff" : "capture")
         : mode;
 
     mkdirSync(effectiveMode === "capture" ? baselineDir : currentDir, { recursive: true });
     if (effectiveMode === "diff") mkdirSync(diffDir, { recursive: true });
-
-    const VP_MAP = {
-      desktop: { width: 1280, height: 800 },
-      mobile: { width: 390, height: 844 },
-    };
 
     browser = await pw.chromium.launch({ headless: true });
     const allIssues = [];
@@ -617,7 +797,7 @@ async function main() {
     const diffPairs = [];
 
     for (const vpName of viewports) {
-      const vp = VP_MAP[vpName] || VP_MAP.desktop;
+      const vp = VP_MAP[vpName];
       for (const theme of themes) {
         const label = `${vpName}-${theme}`;
         const context = await browser.newContext({ viewport: vp, colorScheme: theme, reducedMotion: "reduce" });
@@ -628,8 +808,7 @@ async function main() {
           if (msg.type() === "error") consoleErrors.push(msg.text());
         });
 
-        let exitCode = 0;
-  try {
+        try {
           await page.goto(url, { waitUntil: "networkidle", timeout: readyTimeout });
           await page.evaluate(() => document.fonts?.ready);
           const metrics = await collectPageMetrics(page, label, vp);
